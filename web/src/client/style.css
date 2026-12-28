@@ -1,0 +1,446 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Bahnschrift", "Barlow", "Segoe UI", system-ui, sans-serif;
+  --color-ground: #12130f;
+  --color-panel: #1b1d18;
+  --color-raised: #262922;
+  --color-line: #3a3e34;
+  --color-ink: #e6e3d3;
+  --color-muted: #a3a391;
+  --color-brass: #d6b25e;
+  --color-good: #8fbf6a;
+  --color-bad: #e0806c;
+  /* Text on brass */
+  --color-onbrass: #12130f;
+
+  /* Strong start, soft landing. Things leave faster than they come. */
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  --quick: 150ms;
+  --base: 250ms;
+  --slow: 400ms;
+
+  --tint: #262822;
+  --tint-black: #0c0d0b;
+  --tint-blue: #1f3340;
+  --tint-green: #22331c;
+  --tint-grey: #2a2b28;
+  --tint-orange: #3f2913;
+  --tint-red: #43201d;
+  --tint-violet: #33253f;
+  --tint-yellow: #403a18;
+  --shade: rgb(0 0 0 / 0.6);
+  --picture: none;
+}
+
+/* Pixels off wherever nothing is written, and text a step dimmer, so nothing glares in a dark room */
+:root[data-theme="oled"] {
+  --color-ground: #000;
+  --color-panel: #000;
+  --color-raised: #141511;
+  --color-line: #2c2e27;
+  --color-ink: #cbc8b9;
+  --color-muted: #8f8f80;
+  --color-brass: #bf9f55;
+  --color-good: #7dab5c;
+  --color-bad: #d17865;
+  --color-onbrass: #000;
+
+  --tint: #10110e;
+  --tint-black: #000;
+  --tint-blue: #0c1820;
+  --tint-green: #0f190c;
+  --tint-grey: #121311;
+  --tint-orange: #1f1408;
+  --tint-red: #220f0d;
+  --tint-violet: #190f21;
+  --tint-yellow: #1f1c0a;
+  --shade: rgb(0 0 0 / 0.75);
+  --picture: brightness(0.88);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scrollbar-color: var(--color-line) transparent;
+    /* The page must not shift sideways between a short and a long section */
+    scrollbar-gutter: stable;
+  }
+  body {
+    @apply bg-ground text-ink font-sans antialiased;
+  }
+  ::selection {
+    background: var(--color-brass);
+    color: var(--color-onbrass);
+  }
+  input,
+  textarea {
+    caret-color: var(--color-brass);
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  button {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brass);
+    outline-offset: 2px;
+  }
+  input[type="search"]::-webkit-search-cancel-button {
+    display: none;
+  }
+}
+
+@utility field {
+  @apply min-h-11 rounded-sm border border-line bg-ground px-3 text-base text-ink placeholder:text-muted;
+  transition: border-color var(--quick) ease-out;
+  &:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--color-line), var(--color-ink) 25%);
+  }
+  &:focus-visible {
+    border-color: var(--color-brass);
+    outline-offset: 0;
+    outline-width: 1px;
+  }
+}
+
+/* Every button gives a little under the finger. Released early, it comes back from where it is. */
+@utility pressable {
+  transition:
+    background-color var(--quick) ease-out,
+    border-color var(--quick) ease-out,
+    color var(--quick) ease-out,
+    opacity var(--quick) ease-out,
+    scale var(--quick) var(--ease-soft);
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not(:disabled) {
+      scale: 0.97;
+    }
+  }
+}
+
+@utility btn {
+  @apply pressable min-h-11 rounded-sm bg-brass px-4 font-semibold text-onbrass disabled:opacity-45;
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      background-color: color-mix(in srgb, var(--color-brass), white 14%);
+    }
+  }
+  &:active:not(:disabled) {
+    background-color: color-mix(in srgb, var(--color-brass), black 10%);
+  }
+}
+
+@utility btn-quiet {
+  @apply pressable min-h-11 rounded-sm border border-line px-3 text-ink hover:bg-raised active:bg-raised disabled:opacity-40;
+}
+
+@utility btn-bare {
+  @apply pressable grid size-11 shrink-0 place-items-center rounded-sm text-muted hover:bg-raised hover:text-ink active:bg-raised;
+}
+
+@utility stash-grid {
+  background-image:
+    linear-gradient(to right, var(--color-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-line) 1px, transparent 1px);
+  background-size: var(--cell) var(--cell);
+}
+
+/* Label and its busy twin share one cell, so the button never changes width */
+@utility stack {
+  display: inline-grid;
+  place-items: center;
+  & > * {
+    grid-area: 1 / 1;
+  }
+}
+
+/* ---- Movement. Adapted from transitions.dev: panel, sheet, tabs, toast, skeleton, number change. ---- */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes from-right {
+  from {
+    opacity: 0;
+    translate: 16px 0;
+  }
+}
+@keyframes from-left {
+  from {
+    opacity: 0;
+    translate: -16px 0;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pulse-soft {
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes arrived {
+  from {
+    box-shadow: inset 0 0 0 2px var(--color-brass);
+    background-color: color-mix(in srgb, var(--color-brass), transparent 55%);
+  }
+}
+@keyframes digit-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(0.35em * var(--way, 1));
+  }
+}
+@keyframes digit-out {
+  to {
+    opacity: 0;
+    translate: 0 calc(-0.35em * var(--way, 1));
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes shake {
+  20%,
+  60% {
+    translate: -5px 0;
+  }
+  40%,
+  80% {
+    translate: 5px 0;
+  }
+}
+
+@utility enter {
+  animation: rise var(--base) var(--ease-soft);
+}
+@utility enter-right {
+  animation: from-right var(--base) var(--ease-soft);
+}
+@utility enter-left {
+  animation: from-left var(--base) var(--ease-soft);
+}
+@utility enter-fade {
+  animation: appear var(--base) ease-out;
+}
+@utility enter-shake {
+  animation: shake 320ms ease-out;
+}
+
+/* Fast answers never show it: it waits a moment before appearing */
+@utility bone {
+  background-color: var(--color-raised);
+  animation:
+    appear var(--base) ease-out 120ms backwards,
+    pulse-soft 1.4s ease-in-out 400ms infinite;
+}
+
+.just-arrived::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  pointer-events: none;
+  animation: arrived 1.8s ease-out 250ms both;
+}
+
+.check-path {
+  stroke-dasharray: 1;
+  animation: draw 350ms var(--ease-soft) 120ms backwards;
+}
+
+/* The bar or box that travels to the chosen option */
+.slider {
+  position: absolute;
+  left: 0;
+  width: var(--w, 0);
+  translate: var(--x, 0) 0;
+  pointer-events: none;
+}
+.slider[data-ready] {
+  transition:
+    translate var(--base) var(--ease-soft),
+    width var(--base) var(--ease-soft);
+}
+
+.digit {
+  position: relative;
+  display: inline-block;
+}
+.digit > :first-child {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  animation: digit-out var(--slow) var(--ease-soft) both;
+}
+.digit > :last-child {
+  display: inline-block;
+  animation: digit-in var(--slow) var(--ease-soft) both;
+}
+
+.menu {
+  opacity: 0;
+  scale: 0.97;
+  visibility: hidden;
+  transform-origin: top right;
+  transition:
+    opacity var(--quick) ease-out,
+    scale var(--quick) var(--ease-soft),
+    visibility 0s var(--quick);
+}
+.menu[data-open] {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+  transition-duration: var(--base), var(--base), 0s;
+  transition-delay: 0s;
+}
+
+.toast {
+  opacity: 0;
+  translate: 0 16px;
+  scale: 0.97;
+  visibility: hidden;
+  transition:
+    opacity var(--base) var(--ease-soft),
+    translate var(--base) var(--ease-soft),
+    scale var(--base) var(--ease-soft),
+    visibility 0s var(--base);
+}
+.toast[data-open] {
+  opacity: 1;
+  translate: 0 0;
+  scale: 1;
+  visibility: visible;
+  transition-duration: 350ms, 350ms, 350ms, 0s;
+  transition-delay: 0s;
+}
+
+/* Sheet: up from the bottom on a phone, in from the right on a wide screen */
+.sheet {
+  --away: 0 100%;
+  translate: var(--drag, 0 0);
+  transition: translate var(--slow) var(--ease-soft);
+}
+@media (width >= 48rem) {
+  .sheet {
+    --away: 100% 0;
+  }
+}
+.sheet::backdrop {
+  background: var(--shade);
+  transition: opacity var(--slow) var(--ease-soft);
+}
+@starting-style {
+  .sheet {
+    translate: var(--away);
+  }
+  .sheet::backdrop {
+    opacity: 0;
+  }
+}
+.sheet[data-leaving] {
+  translate: var(--away);
+  transition-duration: var(--base);
+}
+.sheet[data-leaving]::backdrop {
+  opacity: 0;
+  transition-duration: var(--base);
+}
+.sheet[data-held] {
+  transition: none;
+}
+
+/* Popup: grows a little from the middle of the page */
+.popup {
+  transition:
+    opacity var(--base) var(--ease-soft),
+    scale var(--base) var(--ease-soft);
+}
+.popup::backdrop {
+  background: var(--shade);
+  transition: opacity var(--base) var(--ease-soft);
+}
+@starting-style {
+  .popup {
+    opacity: 0;
+    scale: 0.96;
+  }
+  .popup::backdrop {
+    opacity: 0;
+  }
+}
+.popup[data-leaving] {
+  opacity: 0;
+  scale: 0.98;
+  transition-duration: var(--quick);
+}
+.popup[data-leaving]::backdrop {
+  opacity: 0;
+  transition-duration: var(--quick);
+}
+
+/* Changing theme fades the whole page at once, instead of each surface at its own speed */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 300ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --quick: 1ms;
+    --slow: 150ms;
+    --base: 150ms;
+  }
+  .enter,
+  .enter-right,
+  .enter-left {
+    animation-name: appear;
+  }
+  .enter-shake,
+  .bone,
+  .check-path {
+    animation: none;
+  }
+  .slider[data-ready],
+  .toast,
+  .menu {
+    transition-property: opacity, visibility;
+    translate: var(--x, 0) 0;
+    scale: 1;
+  }
+  .popup {
+    transition-property: opacity;
+    scale: 1 !important;
+  }
+  .digit > :first-child {
+    display: none;
+  }
+  .digit > :last-child {
+    animation: none;
+  }
+  .sheet {
+    --away: 0 0;
+    transition-property: opacity;
+  }
+  .sheet[data-leaving] {
+    opacity: 0;
+  }
+  @starting-style {
+    .sheet {
+      opacity: 0;
+    }
+  }
+}

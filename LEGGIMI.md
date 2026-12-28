@@ -1,0 +1,118 @@
+# Tarkompanion
+
+Il compagno del server SPT nel browser, su PC e telefono: stash e flea market, scambi con gli amici, posta, rifugio, classifica dei giocatori e mappa in raid.
+
+Prima si chiamava Web Flea. Il vecchio nome resta solo dove cambiarlo farebbe danni: questa cartella, i cookie e il database (`web/data/webflea.sqlite`), e le chiamate tra gioco e server (`/webfleagame`), così le copie vecchie della mod di gioco funzionano ancora.
+
+- `mod/`: il ponte dentro SPT. Risponde solo a questo PC e solo con la chiave in `bridge.key`, creata al primo avvio.
+- `client/`: la mod dentro Tarkov, che aggiorna lo stash e il rifugio del gioco quando cambi qualcosa dal sito e, in raid, manda al sito la tua posizione.
+- `web/`: il sito (Bun, Vite, React, Drizzle, Better Auth).
+
+Il sito è in italiano e in inglese (English): parte nella lingua del browser e si cambia dal menu dell'account.
+
+## Avvio
+
+1. Avvia il server SPT. Il sito si apre da solo in una finestra ridotta a icona e si chiude insieme al server.
+2. Apri <http://localhost:3210>, crea un account e scegli il tuo profilo. Il codice arriva nei messaggi di gioco.
+
+Quale file aprire è scritto in `user\mods\Tarkompanion\site.txt`: svuotalo per non far partire il sito da solo, correggilo se sposti la cartella. A mano si avvia con un doppio clic su `Avvia Tarkompanion.cmd`.
+
+Se SPT non è in `C:\spt\SPT_Runtime`, imposta la variabile `SPT_DIR`. Le altre sono `PORT`, `HOST`, `DATA_DIR` e `TARKOMPANION_LANG`.
+
+## Cosa sapere
+
+- **Con Tarkov aperto** le modifiche funzionano dal menu principale e dal rifugio, se in quel Tarkov c'è la mod `client/`. Senza la mod, o in raid, si può solo guardare. Dopo aver chiuso il gioco può servire un minuto.
+- **Ritira tutto** (pagina Posta) mette nello stash tutto quello che ci sta. Il resto rimane nella posta e il sito dice quanti oggetti sono.
+- Gli acquisti e le vendite ai trader arrivano subito nello stash. L'incasso delle vendite sul flea e gli oggetti ritirati arrivano **per posta**: li ritiri dalla pagina Posta o nel gioco.
+- Per comprare da giocatori e bot, o vendere sul flea, serve il livello 15. Alcuni oggetti ne chiedono uno più alto. Sono le regole di SPT.
+- Vendendo puoi scegliere "Solo i giocatori": i bot non compreranno l'offerta.
+- **Regali e scambi** (pagina Scambi, o "Regala o scambia" su un oggetto): un regalo parte subito e non si può riprendere; uno scambio aspetta che l'altro accetti, e fino ad allora gli oggetti restano a chi li offre. Arriva tutto per posta e resta lì 60 giorni.
+- Chi dà qualcosa non deve essere in raid, e se ha Tarkov aperto gli serve la mod. Chi riceve può fare quello che vuole.
+- I regali si possono fare a qualunque profilo del server. Per gli scambi l'altro deve avere un account sul sito.
+- Per spostare: trascina, anche dentro e fuori dai contenitori. Su PC `R` ruota ed `Esc` annulla; sul telefono tieni premuto l'oggetto finché vibra. Oppure apri l'oggetto e premi "Sposta".
+- **Tema**: Classico oppure OLED (nero vero, colori più morbidi), dal pulsante in alto a destra. Resta su quel dispositivo.
+- **Classifica**: tutti i giocatori del server, anche senza account sul sito, ordinati per livello, raid, uccisioni, patrimonio e altro. I numeri sono quelli che il gioco salva nel profilo e contano le raid da PMC. Il patrimonio è tutto quello che uno possiede, a prezzi di listino, e lo vedono tutti.
+- **Caricamento della raid**: quando il gioco comincia a caricare, sul sito si apre da solo un popup con il tempo che manca, e all'inizio dice IN RAID. Serve la mod `client/` 0.9.0. Il gioco non sa quanto manca: è una stima sul caricamento precedente della stessa mappa (o dell'ultima giocata, se è nuova), quindi il primo in assoluto mostra solo il tempo trascorso. I tempi sono in `user\mods\Tarkompanion\loadings`.
+- Le parti montate sulle armi e l'equipaggiamento addosso si cambiano solo dal gioco.
+
+## Rifugio
+
+Dalla pagina Rifugio si accende e spegne il generatore, si avviano e ritirano le produzioni (anche Cassa degli Scav, acqua e bitcoin), si mettono e tolgono taniche, filtri e schede video, e si costruiscono o migliorano le aree.
+
+- Con Tarkov aperto serve la mod `client/` 0.10.0. Con una versione più vecchia il server cambia lo stesso, ma il gioco può mostrare il rifugio di prima finché non lo riavvii.
+- Gli oggetti si prendono dallo stash e dai suoi contenitori: prima quelli non trovati in raid, mai quelli bloccati, pieni o smontati a metà. Gli attrezzi, segnati "(torna)", ritornano insieme al prodotto.
+- Una produzione avviata non si può annullare, come nel gioco.
+- Per i miglioramenti, dove c'è scritto FIR contano solo gli oggetti trovati in raid. Sono le regole di SPT.
+- Un tocco su un oggetto richiesto lo cerca sul flea.
+- Restano solo nel gioco: circolo del cultista, muro difettoso, rastrelliera secondaria, palestra, poligono, decorazioni e le produzioni con un codice.
+- Quando cambi filtro dell'acqua, schede video o livello di un'area, il gioco rilegge tutto il profilo: può volerci qualche secondo.
+
+## Mappa
+
+La pagina Mappa mostra dove sei durante la raid, solo sul sito: nel gioco non compare niente. Serve la mod `client/`.
+
+- La prima volta che qualcuno gioca una zona, il suo gioco disegna la mappa e la manda al server. Da lì in poi è pronta per tutti.
+- Le mappe sono in `user\mods\Tarkompanion\maps`. Per ridisegnarne una, a server spento cancella i suoi due file (`.png` e `.json`).
+- Factory e The Lab hanno una mappa per piano, e Ground Zero ha anche i sotterranei: il sito segue il tuo piano, oppure ne scegli un altro. Le altezze sono in `client/Map/IndoorLevel.cs` e `client/Map/Basement.cs`. Le altre mappe all'aperto mostrano solo la vista dall'alto. Manca solo Icebreaker. Se cambi il disegno, alza `Version` in `LevelMap.cs` e in `mod/Maps.cs`: le mappe vecchie vengono rifatte.
+- Per provare in fretta: con `ExitButton = true` in `BepInEx/config/com.simo.tarkompanion.cfg` il menu ESC ha il pulsante ESCI SALVO, che chiude la raid da sopravvissuto. Di base è spento.
+- La mod manda solo la posizione del proprio giocatore e le sue uscite: verdi se pronte, arancioni se hanno una condizione. Quelle segrete non compaiono.
+- I nomi delle zone sono in `web/src/client/places.ts` e vengono da [tarkov.dev](https://github.com/the-hideout/tarkov-dev), licenza MIT. Per The Labyrinth, Icebreaker e Terminal non ce ne sono.
+- I punti segnati a mano restano nel browser dove li hai messi.
+- L'idea di disegnare la mappa partendo dal livello stesso viene da [Field Tablet](https://github.com/PappySmokePole/FieldTablet) di PappySmokePole. Il codice che disegna qui è nostro.
+
+## La mod nel gioco
+
+Ogni giocatore copia `Tarkompanion.Client.dll` nella cartella `BepInEx\plugins\Tarkompanion` del proprio SPT e riavvia Tarkov. Su questo PC il file è in `C:\spt\BepInEx\plugins\Tarkompanion`. Se funziona, in `BepInEx\LogOutput.log` compare `connected: the stash can change from the web`.
+
+Chi aveva già la mod Web Flea deve cancellare la vecchia cartella `BepInEx\plugins\WebFlea`: non vanno tenute tutte e due.
+
+Dopo ogni modifica la mod confronta lo stash del gioco con quello del server: se non coincidono lo scrive nel log e fa rileggere il profilo al gioco.
+
+## Per gli amici in LAN
+
+Il firewall di Windows blocca SPT e il sito. Per aprirli solo alla rete locale, da PowerShell **come amministratore**:
+
+```powershell
+New-NetFirewallRule -DisplayName "SPT Server" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 6969 -RemoteAddress LocalSubnet
+New-NetFirewallRule -DisplayName "Tarkompanion" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 3210 -RemoteAddress LocalSubnet
+```
+
+L'IP di questo PC si legge con `ipconfig`. Gli amici:
+
+1. mettono `https://IP-DI-QUESTO-PC:6969` come indirizzo del server nel loro launcher SPT;
+2. copiano la mod di gioco (vedi sopra);
+3. aprono il sito su `http://IP-DI-QUESTO-PC:3210`.
+
+SPT ascolta su tutta la rete perché in `SPT_Data\configs\http.json` `ip` e `backendIp` sono `0.0.0.0`. Un aggiornamento di SPT può rimettere i valori di partenza.
+
+- Il sito usa `http`: password e sessioni viaggiano in chiaro. Va bene in casa, non aprirlo su internet.
+- L'utente predefinito del pannello web di SPT è spento (`enableDefaultUser` nello stesso file): il pannello si apre solo da questo PC. Non riaccenderlo con la LAN aperta.
+
+## Sviluppo
+
+Dentro `web/`:
+
+| Comando | Cosa fa |
+| --- | --- |
+| `bun run dev:server` e `bun run dev:client` | Sviluppo con ricarica automatica |
+| `bun run check` | Controllo dei tipi |
+| `bun run build` | Prepara il sito per l'avvio |
+| `bun run db:generate` | Nuova migrazione dopo una modifica a `schema.ts` |
+
+Nome dell'autore, GUID e versione delle due mod sono in `Identity.cs` (la versione va ripetuta nei due `.csproj`).
+
+Il pacchetto per la Forge si fa con `bun run release` dentro `web/`: finisce in `release/`. Lì il sito è un programma a sé, `Tarkompanion.Site.exe`, con le impostazioni in `site\settings.json`. Il README in inglese è quello pubblico.
+
+La mod, a server SPT spento:
+
+```powershell
+dotnet build C:\spt\wip-mods\web-flea\mod -c Release -p:SptDir=C:\spt\SPT_Runtime
+```
+
+La mod di gioco, a Tarkov chiuso:
+
+```powershell
+dotnet build C:\spt\wip-mods\web-flea\client -c Release -p:GameDir=C:\spt
+```
+
+`web/data` contiene account, collegamenti e immagini. Non condividerla: c'è anche il segreto delle sessioni.
