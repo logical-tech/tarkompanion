@@ -68,7 +68,7 @@ public record TradeRequest(string To, TradeSide? Give, TradeSide? Take, string T
 ///     checked here first.
 /// </summary>
 [Injectable]
-public class Actions(
+public partial class Actions(
     ISptLogger<Actions> logger,
     SaveServer saveServer,
     EventOutputHolder outputHolder,
@@ -349,8 +349,8 @@ public class Actions(
             profileId,
             pmc =>
             {
-                var item = FindItem(pmc, request.ItemId);
-                CheckCanMove(item);
+                var item = FindOwned(pmc, request.ItemId);
+                CheckCanTake(pmc, item);
                 var target = FindPlace(pmc, item, request);
                 var move = new InventoryMoveRequestData
                 {
@@ -379,8 +379,8 @@ public class Actions(
             profileId,
             pmc =>
             {
-                var source = FindItem(pmc, request.ItemId);
-                var target = FindItem(pmc, request.WithId);
+                var source = FindPlaced(pmc, request.ItemId);
+                var target = FindPlaced(pmc, request.WithId);
                 CheckCanMove(source);
                 CheckCanMove(target);
                 var stackMax = itemHelper.GetItem(source.Template).Value?.Properties?.StackMaxSize ?? 1;
@@ -420,7 +420,7 @@ public class Actions(
             profileId,
             pmc =>
             {
-                var item = FindItem(pmc, request.ItemId);
+                var item = FindPlaced(pmc, request.ItemId);
                 CheckCanMove(item);
                 if (request.Count < 1 || request.Count >= item.GetItemStackSize())
                 {
@@ -910,19 +910,24 @@ public class Actions(
 
     private static bool IsInStash(PmcData pmc, Item item)
     {
-        var byId = pmc.Inventory!.Items!.ToDictionary(entry => entry.Id.ToString());
-        var stash = pmc.Inventory.Stash!.Value.ToString();
+        return IsUnder(pmc, item, pmc.Inventory!.Stash!.Value.ToString());
+    }
+
+    private static bool IsUnder(PmcData pmc, Item item, string rootId)
+    {
         for (var depth = 0; depth < 64 && item.ParentId is not null; depth++)
         {
-            if (item.ParentId == stash)
+            if (item.ParentId == rootId)
             {
                 return true;
             }
 
-            if (!byId.TryGetValue(item.ParentId, out item!))
+            if (GetParent(pmc, item) is not { } parent)
             {
                 return false;
             }
+
+            item = parent;
         }
 
         return false;
@@ -1058,7 +1063,7 @@ public class Actions(
     {
         var all = pmc.Inventory!.Items!;
         var container =
-            request.ParentId == pmc.Inventory.Stash!.Value.ToString() ? GetStashItem(pmc) : FindItem(pmc, request.ParentId);
+            request.ParentId == pmc.Inventory.Stash!.Value.ToString() ? GetStashItem(pmc) : FindOwned(pmc, request.ParentId);
         if (all.GetItemWithChildren(item.Id).Any(child => child.Id == container.Id))
         {
             throw new RefusedException("inside_itself");

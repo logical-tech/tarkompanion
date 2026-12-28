@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { ActionResult, Catalog, GameProfile, HideoutPlan, Language, Loading, Mail, Offer, PlayerStats, Quote, Raid, Stash } from "../shared/types.ts";
+import type { ActionResult, AmmoTable, Catalog, GameProfile, Fit, HideoutPlan, ItemNeed, Language, Loading, Mail, MountOption, Offer, PlayerStats, Quote, Raid, Stash } from "../shared/types.ts";
 import { config } from "./config.ts";
 
 export class SptOfflineError extends Error {}
@@ -70,14 +70,21 @@ export const bridge = {
     JSON.parse(await request(`profiles/${profileId}/mail?lang=${language}`)) as Mail[],
   hideoutPlan: async (language: Language) => JSON.parse(await request(`hideout?lang=${language}`)) as HideoutPlan,
   hideoutText: (profileId: string, language: Language) => request(`profiles/${profileId}/hideout?lang=${language}`),
+  ammo: async () => JSON.parse(await request("ammo")) as AmmoTable,
+  needs: async (profileId: string, language: Language) => JSON.parse(await request(`profiles/${profileId}/needs?lang=${language}`)) as ItemNeed[],
   raid: async (profileId: string) => JSON.parse(await request(`profiles/${profileId}/raid`)) as Raid,
   /** Answers when something is newer than the version given, or after a while */
   loadings: async (after: number) =>
     JSON.parse(await request(`loadings?after=${after}`)) as { version: number; loadings: Record<string, Loading> },
   mapPicture: async (name: string) => (await send(`maps/${name}`)).arrayBuffer(),
   offers: async () => JSON.parse(await request("offers")) as Offer[],
+  linked: async (tpl: string) => JSON.parse(await request(`linked/${tpl}`)) as string[],
   quote: async (profileId: string, itemId: string, price: number) =>
     JSON.parse(await request(`profiles/${profileId}/items/${encodeURIComponent(itemId)}/quote?price=${price}`)) as Quote,
+  fits: async (profileId: string, itemId: string) =>
+    JSON.parse(await request(`profiles/${profileId}/items/${encodeURIComponent(itemId)}/fits`)) as Fit[],
+  options: async (profileId: string, itemId: string, slot: string) =>
+    JSON.parse(await request(`profiles/${profileId}/items/${encodeURIComponent(itemId)}/slots/${encodeURIComponent(slot)}`)) as MountOption[],
   act: async (profileId: string, action: string, body: unknown) =>
     JSON.parse(await request(`profiles/${profileId}/${action}`, { method: "POST", body: JSON.stringify(body) })) as ActionResult,
   mail: (profileId: string, message: string) =>

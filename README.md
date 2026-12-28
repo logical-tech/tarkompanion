@@ -8,14 +8,18 @@ Istruzioni in italiano: [LEGGIMI.md](LEGGIMI.md) (nel repository).
 
 ## What it does
 
-- **Stash**: look, search, move, split, merge and sell. Works with the game closed, or open in the main menu.
-- **Flea market**: buy and list items, with the usual SPT rules (level 15, item limits).
+- **Stash**: look, search, move, split, merge and sell. Laid out like the game: rounds shown on weapons and magazines, several containers open at once in floating windows, a right-click menu on every item. Works with the game closed, or open in the main menu.
+- **Gear**: change what your character wears, put plates in armor, swap weapon attachments, load magazines, open ammo packs and sealed cases. The site applies the compatibility rules of the game.
+- **Flea market**: buy and list items, with the usual SPT rules (level 15, item limits). Search by item, linked items and required items.
+- **Needed items**: what your active quests and the next hideout upgrades still ask for, how many you have, and where each one goes.
+- **Ammo**: every round of your SPT version, compared against the armor class you pick, starting from the weapons you own.
 - **Trades and gifts** between the players of the server.
 - **Mail**: collect everything that fits in the stash with one button.
 - **Hideout**: generator, fuel and filters, crafts, building and upgrading areas.
 - **Leaderboard** with the statistics SPT keeps in the profiles.
 - **Raid loading**: progress and estimated time while the raid loads.
-- **Map**: where you are during a raid, your extracts and your own markers. It shows nobody else: no players, bots, bosses or loot. Nothing is drawn inside the game.
+- **Map**: where you are during a raid, your extracts and your own markers. Nobody else and no loot is marked on it, and nothing is drawn inside the game.
+- **Who is in the raid**: how many players and scavs are alive, and which bosses, goons and cultists have spawned. Only counts, never positions.
 
 ## Requirements
 
@@ -59,7 +63,7 @@ For testing, the game mod has an `ExitButton` option, off by default, that adds 
 
 - The server mod starts one program, `Tarkompanion.Site.exe`, which is the web site. It closes together with the server.
 - The only internet address contacted is `https://assets.tarkov.dev`, to download the picture of an item the first time it is shown. The request contains the item id and, like any web request, comes from your IP address. Set `downloadPictures` to `false` to turn it off.
-- The game mod talks only to the SPT server you are playing on. In a raid it sends your own position and extracts.
+- The game mod talks only to the SPT server you are playing on. In a raid it sends your own position, your extracts, and how many characters of each kind have spawned and are alive, without their positions.
 - No telemetry, no analytics, no update checks.
 - Accounts, passwords (hashed) and settings stay in `site\data` and `site\settings.json`. Do not share the `data` folder.
 
@@ -67,6 +71,8 @@ For testing, the game mod has an `ExitButton` option, off by default, that adds 
 
 - The first raid on a map draws it, which takes a little while. Later raids use the saved picture. Factory, The Lab and the underground of Ground Zero are drawn as separate floors: the page follows yours, or you pick one. The other outdoor maps show only what is seen from above. Icebreaker has no map.
 - During a raid the stash can only be looked at.
+- The shots to kill on the ammo page are an estimate, made with the armor formulas and a typical plate of each class. Damage, penetration and the rest are the values in your SPT database.
+- Needed items do not include quests that ask for a weapon built in a certain way.
 - Back up your profiles (`SPT_Runtime\user\profiles`) before installing any mod that changes the stash, this one included.
 
 ## Update and uninstall

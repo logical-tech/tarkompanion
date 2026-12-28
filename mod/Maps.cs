@@ -16,11 +16,15 @@ public record RaidPosition(
     double Heading,
     bool Drawable,
     double? Progress,
-    List<RaidExit>? Exits = null
+    List<RaidExit>? Exits = null,
+    List<RaidGroup>? Crowd = null
 );
 
 /// <summary>An exit the player can use, with its name in the language of their game</summary>
 public record RaidExit(string Name, double X, double Y, double Z, bool Ready);
+
+/// <summary>How many of a kind are alive in the raid, and how many there have been so far</summary>
+public record RaidGroup(string Role, int Alive, int Seen);
 
 /// <summary>
 ///     The world area a map covers. North is at the top: Turn counts the quarter turns from the world axes to there.
@@ -87,6 +91,8 @@ public partial class MapStore
             || !new[] { position.X, position.Y, position.Z, position.Heading, position.Progress ?? 0 }.All(double.IsFinite)
             || position.Exits is { Count: > 100 }
             || position.Exits?.All(exit => exit is { Name.Length: > 0 and <= 100 }) == false
+            || position.Crowd is { Count: > 200 }
+            || position.Crowd?.All(group => group is { Role.Length: > 0 and <= 60, Alive: >= 0, Seen: >= 0 and < 10_000 }) == false
         )
         {
             return false;

@@ -5,5 +5,5 @@ internal static class Identity
 {
     public const string User = "simo";
     public const string Guid = "com." + User + ".tarkompanion";
-    public const string Version = "0.10.1";
+    public const string Version = "0.12.0";
 }

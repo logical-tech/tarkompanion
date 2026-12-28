@@ -68,11 +68,15 @@ public class Bridge(
     Actions actions,
     MapStore maps,
     LoadingStore loadings,
-    HideoutDesk hideout
+    HideoutDesk hideout,
+    RagfairLinkedItemService linkedItems,
+    NeedList needs,
+    GlobalTable globalTable
 ) : IHttpListener
 {
     private const string Prefix = "/tarkompanion/";
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
+    private static readonly Lock _linkedLock = new();
 
     public bool CanHandle(HttpContext context)
     {
@@ -111,9 +115,15 @@ public class Bridge(
                     context.RequestAborted
                 ),
                 ("GET", ["offers"]) => Retry(GetOffers),
+                ("GET", ["ammo"]) => GetAmmo(),
+                ("GET", ["linked", var template]) when MongoId.IsValidMongoId(template) => GetLinked(new MongoId(template)),
                 ("GET", ["profiles", var id, "stash"]) when Exists(id) => Retry(() => GetStash(new MongoId(id))),
                 ("GET", ["profiles", var id, "items", var item, "quote"]) when Exists(id) => Retry(() =>
                     actions.GetQuote(new MongoId(id), item, int.TryParse(context.Request.Query["price"], out var price) ? price : 0)
+                ),
+                ("GET", ["profiles", var id, "items", var item, "fits"]) when Exists(id) => Retry(() => actions.GetFits(new MongoId(id), item)),
+                ("GET", ["profiles", var id, "items", var item, "slots", var slot]) when Exists(id) => Retry(() =>
+                    actions.GetOptions(new MongoId(id), item, slot)
                 ),
                 ("GET", ["profiles", var id, "mail"]) when Exists(id) => Retry(() => GetMail(new MongoId(id), context.Request.Query["lang"])),
                 ("GET", ["profiles", var id, "hideout"]) when Exists(id) => await hideout.GetState(
@@ -121,6 +131,7 @@ public class Bridge(
                     context.Request.Query["lang"],
                     cancellationToken
                 ),
+                ("GET", ["profiles", var id, "needs"]) when Exists(id) => Retry(() => needs.Read(new MongoId(id), context.Request.Query["lang"])),
                 ("GET", ["profiles", var id, "raid"]) when Exists(id) => GetRaid(new MongoId(id)),
                 ("POST", ["profiles", var id, var action]) when Exists(id) => await Act(
                     new MongoId(id),
@@ -147,6 +158,88 @@ public class Bridge(
                 context.Response.StatusCode = 500;
                 await context.Response.WriteAsJsonAsync(new { error = "bridge_error" }, _json, cancellationToken);
             }
+        }
+    }
+
+    private static readonly MongoId _softArmorId = new("65649eb40bf0ed77b8044453");
+    private const string FlareCaliber = "Caliber26x75";
+
+    private static double GetMedian(IEnumerable<double> values)
+    {
+        var sorted = values.Order().ToList();
+        return sorted.Count == 0 ? 0 : sorted[sorted.Count / 2];
+    }
+
+    /// <summary>What the installed SPT says about each round a weapon can fire and about the plates that stop it, other mods included</summary>
+    private object GetAmmo()
+    {
+        var known = templateTable.Handbook.Items.Select(item => item.Id).ToHashSet();
+        var templates = templateTable.Items.Values.Where(template => known.Contains(template.Id) && template.Properties is not null).ToList();
+
+        // Splinters of grenades are rounds too, but nothing takes them
+        var fired = templates
+            .SelectMany(template => (template.Properties!.Chambers ?? []).Concat(template.Properties.Cartridges ?? []))
+            .SelectMany(slot => slot.Properties?.Filters ?? [])
+            .SelectMany(filter => filter.Filter ?? [])
+            .ToHashSet();
+        var rounds = templates
+            .Where(template => fired.Contains(template.Id) && template.Properties is { Caliber: { Length: > 0 } and not FlareCaliber, PenetrationPower: not null })
+            .Select(template =>
+            {
+                var round = template.Properties!;
+                return new
+                {
+                    Id = template.Id.ToString(),
+                    Caliber = round.Caliber!.Replace("Caliber", ""),
+                    Damage = round.Damage ?? 0,
+                    Pellets = Math.Max(1, (int)(round.ProjectileCount ?? 1)),
+                    Penetration = round.PenetrationPower ?? 0,
+                    ArmorDamage = round.ArmorDamage ?? 0,
+                    Fragmentation = round.FragmentationChance ?? 0,
+                    Speed = round.InitialSpeed ?? 0,
+                    Recoil = round.AmmoRec ?? 0,
+                    Accuracy = round.AmmoAccr ?? 0,
+                    LightBleed = round.LightBleedingDelta ?? 0,
+                    HeavyBleed = round.HeavyBleedingDelta ?? 0,
+                    Tracer = round.Tracer ?? false,
+                    // Its harm is in the blast, which these numbers do not tell
+                    Explosive = round.AmmoType == "grenade",
+                };
+            })
+            .ToList();
+
+        var materials = globalTable.Configuration.ArmorMaterials;
+        var plates = templateTable
+            .Items.Values.Where(template => template.Properties is { ArmorClass: >= 1 and <= 6, MaxDurability: > 0, ArmorMaterial: not null })
+            .Select(template => (Data: template.Properties!, IsPlate: template.Properties!.ArmorPlateColliders?.Any() == true, IsSoft: template.Parent == _softArmorId))
+            .Where(armor => armor.IsPlate || armor.IsSoft)
+            .GroupBy(armor => armor.Data.ArmorClass!.Value)
+            .OrderBy(group => group.Key)
+            .Select(group =>
+            {
+                // There are hardly any plates of the low classes: those are soft vests
+                var isPlate = group.Count(armor => armor.IsPlate) >= 3;
+                var typical = group.Where(armor => armor.IsPlate == isPlate).Select(armor => armor.Data).ToList();
+                return new
+                {
+                    Class = group.Key,
+                    IsPlate = isPlate,
+                    Durability = GetMedian(typical.Select(armor => armor.MaxDurability!.Value)),
+                    Destructibility = GetMedian(typical.Select(armor => materials.GetValueOrDefault(armor.ArmorMaterial!.Value)?.Destructibility ?? 0.5)),
+                    Blunt = GetMedian(typical.Select(armor => armor.BluntThroughput ?? 0)),
+                };
+            })
+            .ToList();
+        return new { Rounds = rounds, Plates = plates };
+    }
+
+    /// <summary>What goes on or in an item, and what it goes on: the linked search of the game</summary>
+    private object GetLinked(MongoId template)
+    {
+        // SPT builds the table the first time it is asked, and is not ready for two at once
+        lock (_linkedLock)
+        {
+            return (linkedItems.GetLinkedItems(template) ?? []).Select(id => id.ToString()).ToList();
         }
     }
 
@@ -194,6 +287,10 @@ public class Bridge(
             "unlist" => await actions.RemoveOffer(id, await Read<OfferIdRequest>(), cancellationToken),
             "move" => await actions.Move(id, await Read<MoveRequest>(), cancellationToken),
             "merge" => await actions.Merge(id, await Read<MergeRequest>(), cancellationToken),
+            "mount" => await actions.Mount(id, await Read<MountRequest>(), cancellationToken),
+            "load" => await actions.Load(id, await Read<LoadRequest>(), cancellationToken),
+            "unload" => await actions.Unload(id, await Read<ItemRequest>(), cancellationToken),
+            "unseal" => await actions.Unseal(id, await Read<ItemRequest>(), cancellationToken),
             "split" => await actions.Split(id, await Read<SplitRequest>(), cancellationToken),
             "collect" => await actions.Collect(id, await Read<CollectRequest>(), cancellationToken),
             "power" => await hideout.SwitchPower(id, await Read<PowerRequest>(), cancellationToken),
@@ -300,47 +397,55 @@ public class Bridge(
         var size = inventoryHelper.GetStashSize(pmc);
         var hash = all.GetInventoryItemHash();
 
-        // Only what is inside the stash: worn gear and the hideout have their own roots
+        // The stash and the character. The hideout has its own roots.
         var children = all.Where(item => item.ParentId is not null).ToLookup(item => item.ParentId!);
-        var queue = new Queue<string>([stashId]);
-        List<object> items = [];
+        var equipmentId = inventory.Equipment?.ToString() ?? "";
 
-        while (queue.TryDequeue(out var parent))
+        List<object> GetInside(string root)
         {
-            foreach (var item in children[parent])
+            var queue = new Queue<string>([root]);
+            List<object> items = [];
+            while (queue.TryDequeue(out var parent))
             {
-                queue.Enqueue(item.Id.ToString());
-                var location = item.Location?.Value as ItemLocation;
-                var itemSize = location is null ? null : inventoryHelper.GetItemSizeFromHash(item.Template, item.Id, hash);
+                foreach (var item in children[parent])
+                {
+                    queue.Enqueue(item.Id.ToString());
+                    var location = item.Location?.Value as ItemLocation;
+                    var itemSize = inventoryHelper.GetItemSizeFromHash(item.Template, item.Id, hash);
 
-                items.Add(
-                    new
-                    {
-                        Id = item.Id.ToString(),
-                        Tpl = item.Template.ToString(),
-                        Parent = parent,
-                        Slot = item.SlotId,
-                        X = location?.X,
-                        Y = location?.Y,
-                        Rotated = location?.R == ItemRotation.Vertical,
-                        W = itemSize?.Width,
-                        H = itemSize?.Height,
-                        Count = item.Upd?.StackObjectsCount ?? 1,
-                        Fir = item.Upd?.SpawnedInSession ?? false,
-                        Fixed = item.Upd?.PinLockState is PinLockState.Locked or PinLockState.Pinned,
-                        Condition = GetCondition(item),
-                    }
-                );
+                    items.Add(
+                        new
+                        {
+                            Id = item.Id.ToString(),
+                            Tpl = item.Template.ToString(),
+                            Parent = parent,
+                            Slot = item.SlotId,
+                            X = location?.X,
+                            Y = location?.Y,
+                            Rotated = location?.R == ItemRotation.Vertical,
+                            W = itemSize.Width,
+                            H = itemSize.Height,
+                            Count = item.Upd?.StackObjectsCount ?? 1,
+                            Fir = item.Upd?.SpawnedInSession ?? false,
+                            Fixed = item.Upd?.PinLockState is PinLockState.Locked or PinLockState.Pinned,
+                            Condition = GetCondition(item),
+                        }
+                    );
+                }
             }
+
+            return items;
         }
 
         return new
         {
             StashId = stashId,
+            EquipmentId = equipmentId,
             size.Width,
             size.Height,
             Money = Money.GetMoneyTpls().ToDictionary(tpl => tpl.ToString(), tpl => Actions.GetMoney(pmc, tpl)),
-            Items = items,
+            Items = GetInside(stashId),
+            Worn = GetInside(equipmentId),
         };
     }
 
@@ -455,6 +560,23 @@ public class Bridge(
                         FleaLevel = actions.GetFleaLevel(template.Id),
                         // A weapon alone is a bare receiver, so its picture is the one of the default build
                         Picture = presetHelper.GetDefaultPreset(template.Id)?.Id.ToString() ?? id,
+                        Armor = properties?.ArmorClass ?? 0,
+                        // Rounds a magazine or an ammo pack holds
+                        Rounds = (int)(properties?.Cartridges?.FirstOrDefault()?.MaxCount ?? properties?.StackSlots?.FirstOrDefault()?.MaxCount ?? 0),
+                        IsPack = properties?.StackSlots?.Any() == true,
+                        // Ammo packs have a calibre too, but only weapons show it
+                        Caliber = string.IsNullOrEmpty(properties?.WeapClass) ? null : properties.AmmoCaliber?.Replace("Caliber", ""),
+                        IsSealed = actions.IsSealed(template.Id),
+                        Slots = (properties?.Slots ?? [])
+                            .Concat(properties?.Chambers ?? [])
+                            .Select(slot => new
+                            {
+                                slot.Name,
+                                slot.Required,
+                                // Sewn in: soft armour
+                                BuiltIn = slot.Properties?.Filters?.Any(filter => filter.Locked == true) == true,
+                            })
+                            .ToList(),
                         Grids = (properties?.Grids ?? [])
                             .Select(grid => new
                             {

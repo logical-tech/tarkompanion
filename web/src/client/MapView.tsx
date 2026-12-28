@@ -2,6 +2,7 @@ import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { RaidExit, RaidMap, RaidPosition } from "../shared/types.ts";
 import { explain, useRaid } from "./api.ts";
 import { Marks, floorOf, place, unplace, useWaypoints } from "./MapMarks.tsx";
+import { RaidCrowd } from "./RaidCrowd.tsx";
 import { Bones, Choice, Notice } from "./ui.tsx";
 import { t } from "./lang.ts";
 
@@ -285,19 +286,23 @@ export function MapView() {
   const { position, map } = raid.data;
   if (!position)
     return <Notice icon="map">{t("Quando entri in raid, qui vedi dove sei. Serve la mod Tarkompanion nel tuo Tarkov.", "When you enter a raid, you see where you are here. It needs the Tarkompanion mod in your Tarkov.")}</Notice>;
-  if (!position.drawable)
-    return <Notice>{nameOf(position.location)}{t(" ha troppi ponti: la sua mappa non c'è ancora.", " has too many decks: there is no map of it yet.")}</Notice>;
-  if (!map)
-    return (
+  const drawing = !position.drawable ? (
+    <Notice>{nameOf(position.location)}{t(" ha troppi ponti: la sua mappa non c'è ancora.", " has too many decks: there is no map of it yet.")}</Notice>
+  ) : map ? (
+    <MapCanvas key={map.name} map={map} position={position} />
+  ) : (
       <Notice>
         {t("È la prima raid in ", "This is the first raid on ")}{nameOf(position.location)}{t(": il gioco sta disegnando la mappa", ": the game is drawing the map")}
         {position.progress ? ` (${Math.round(position.progress * 100)}%)` : ""}{t(". Le prossime volte sarà già pronta.", ". Next time it will be ready.")}
       </Notice>
-    );
+  );
   return (
     <div className="grid gap-3">
       <h1 className="text-xl font-semibold">{nameOf(position.location)}</h1>
-      <MapCanvas key={map.name} map={map} position={position} />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        {drawing}
+        <RaidCrowd crowd={position.crowd} />
+      </div>
     </div>
   );
 }

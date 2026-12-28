@@ -1,15 +1,17 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import type { StashItem } from "../shared/types.ts";
 import type { Items } from "./api.ts";
 import { type Carry, sizeOf, takeLetGo } from "./carry.tsx";
+import { Belongings, ItemMarks, useItemMouse } from "./ItemMarks.tsx";
 import { EASE, isStill } from "./motion.ts";
-import { format, formatShort, Icon, tintOf } from "./ui.tsx";
+import { format, Icon, tintOf } from "./ui.tsx";
 import { t } from "./lang.ts";
 
 const outlines = {
   place: "border-good bg-good/20",
   merge: "border-brass bg-brass/25",
   into: "border-brass bg-brass/25",
+  mount: "border-good bg-good/25",
   blocked: "border-bad bg-bad/20",
 };
 
@@ -24,13 +26,14 @@ export function Grid(props: {
   /** False while the game is open */
   canMove: boolean;
   matches?: (item: StashItem) => boolean;
-  selectedId?: string | null;
   /** Items that came in since the stash was last seen */
   arrived?: Set<string>;
   onOpen: (item: StashItem) => void;
 }) {
-  const { parentId, slot, width, height, items, catalog, carry, canMove, matches, selectedId, arrived, onOpen } = props;
+  const { parentId, slot, width, height, items, catalog, carry, canMove, matches, arrived, onOpen } = props;
   const { carried } = carry;
+  const { selectedId } = useContext(Belongings);
+  const mouse = useItemMouse(carry, canMove, onOpen);
   const list = useRef<HTMLUListElement>(null);
   const target = carry.target?.grid === list.current ? carry.target : null;
 
@@ -107,10 +110,8 @@ export function Grid(props: {
                 aria-label={item.count > 1 ? t(`${name}, ${format(item.count)} pezzi`, `${name}, ${format(item.count)} pieces`) : name}
                 aria-pressed={selectedId === undefined ? undefined : selectedId === item.id}
                 onPointerDown={(event) => canMove && carry.press(event, item)}
-                // On a phone a long press picks the item up, so the menu of the browser must not come too
-                onContextMenu={(event) => (event.nativeEvent as PointerEvent).pointerType === "touch" && event.preventDefault()}
-                // A click made with the keyboard never follows a drag
-                onClick={(event) => !carried && (event.detail === 0 || !carry.isAfterDrag()) && onOpen(item)}
+                onContextMenu={(event) => mouse.menu(event, item)}
+                onClick={(event) => !carried && mouse.click(event, item)}
                 className={`relative block size-full overflow-hidden border transition-[border-color,filter] duration-150 [-webkit-touch-callout:none] hover:border-brass hover:brightness-125 aria-pressed:border-brass ${isCarried ? "border-dashed border-brass" : "border-line"}`}
                 style={{ backgroundColor: tintOf(entry) }}
               >
@@ -125,11 +126,7 @@ export function Grid(props: {
                     rotate: item.rotated ? "90deg" : undefined,
                   }}
                 />
-                {item.count > 1 && (
-                  <span className="absolute right-0 bottom-0 bg-ground/80 px-0.5 text-[clamp(0.6rem,2.2cqw,0.8rem)] leading-tight tabular-nums">
-                    {formatShort(item.count)}
-                  </span>
-                )}
+                <ItemMarks item={item} entry={entry} catalog={catalog} />
               </button>
             </li>
           );

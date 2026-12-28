@@ -8,6 +8,10 @@ import { backToFlea, go, useRoute } from "./route.ts";
 import { Action, Bones, Choice, currencyOf, describeCondition, format, Icon, Notice, Portrait, SearchField, tintOf, toast } from "./ui.tsx";
 import { locale, t } from "./lang.ts";
 
+/** Offers of the item itself, of what goes with it, or that ask for it */
+export type FleaSearch = "item" | "linked" | "needed";
+export const fleaParams = (kind: FleaSearch, tpl: string): Record<string, string> => ({ [{ item: "tpl", linked: "collegati", needed: "chiede" }[kind]]: tpl });
+
 type Shown = OfferKind | "" | "mine";
 const kinds: { value: Shown; label: string }[] = [
   { value: "", label: t("Tutti", "All") },
@@ -191,7 +195,7 @@ function FromFriends({ catalog, profile, onBuy, onAll }: { catalog: Items; profi
   );
 }
 
-function ItemHeader({ item, lowest, onBack }: { item?: CatalogItem; lowest?: Offer; onBack: () => void }) {
+function ItemHeader({ item, lowest, onBack, onSearch }: { item?: CatalogItem; lowest?: Offer; onBack: () => void; onSearch: (kind: FleaSearch) => void }) {
   const stash = useStash();
   const owned = (stash.data?.items ?? []).filter((entry) => entry.tpl === item?.id).reduce((sum, entry) => sum + entry.count, 0);
   return (
@@ -208,6 +212,26 @@ function ItemHeader({ item, lowest, onBack }: { item?: CatalogItem; lowest?: Off
           </dl>
         </div>
       </div>
+      {item && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-quiet" onClick={() => onSearch("linked")}>{t("Cerca collegati", "Linked search")}</button>
+          {!currencyOf(item.id) && <button type="button" className="btn-quiet" onClick={() => onSearch("needed")}>{t("Cerca richiesti", "Required search")}</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The two searches of the game that start from an item, with the way out of them */
+function SearchedFor({ item, kind, onOpen, onClear }: { item?: CatalogItem; kind: FleaSearch; onOpen: () => void; onClear: () => void }) {
+  return (
+    <div className="enter flex items-center gap-3 border border-line bg-panel p-2">
+      <button type="button" tabIndex={-1} aria-hidden className="grid size-12 shrink-0 place-items-center border border-line" style={{ backgroundColor: tintOf(item) }} onClick={onOpen}><Icon item={item} className="size-full" /></button>
+      <p className="min-w-0 flex-1 text-sm text-pretty text-muted">
+        {kind === "linked" ? t("Collegati a", "Linked to") : t("Baratti che chiedono", "Barters that ask for")}
+        <strong className="line-clamp-2 text-base leading-tight text-ink">{item?.name ?? t("Oggetto sconosciuto", "Unknown item")}</strong>
+      </p>
+      <button type="button" className="btn-bare" aria-label={t("Togli questa ricerca", "Clear this search")} onClick={onClear}><Glyph name="close" /></button>
     </div>
   );
 }
@@ -219,7 +243,7 @@ export function FleaView(props: { catalog: Items; profile: GameProfile | null; c
   const [now, setNow] = useState(Date.now);
   const list = useListMotion<HTMLUListElement>();
 
-  const { tpl = "", q: text = "", categoria: category = "" } = params;
+  const { tpl = "", q: text = "", categoria: category = "", collegati: linked = "", chiede: needed = "" } = params;
   const kind = kinds.find((entry) => entry.value === params.da)?.value ?? "";
   const sort = (params.ordine && params.ordine in sorts ? params.ordine : "price-asc") as FleaSort;
   const page = Math.max(0, Math.floor(Number(params.pagina ?? 1)) - 1 || 0);
@@ -236,6 +260,10 @@ export function FleaView(props: { catalog: Items; profile: GameProfile | null; c
     go("flea", { tpl: id });
     scrollTo(0, 0);
   };
+  const searchFor = (kind: FleaSearch) => {
+    go("flea", fleaParams(kind, tpl));
+    scrollTo(0, 0);
+  };
   const turn = (to: number) => {
     change({ pagina: to > 0 ? String(to + 1) : "" }, false);
     scrollTo(0, 0);
@@ -246,6 +274,8 @@ export function FleaView(props: { catalog: Items; profile: GameProfile | null; c
   else {
     if (search) query.set("q", search);
     if (category) query.set("category", category);
+    if (linked) query.set("linked", linked);
+    if (needed) query.set("needed", needed);
   }
   if (kind === "mine") query.set("mine", "1");
   else if (kind) query.set("kind", kind);
@@ -266,8 +296,8 @@ export function FleaView(props: { catalog: Items; profile: GameProfile | null; c
 
   const pages = flea.data ? Math.max(1, Math.ceil(flea.data.total / flea.data.pageSize)) : 1;
   const shown = flea.data?.page ?? 0;
-  const isBare = !tpl && !search && !category && !kind && page === 0;
-  const hasFilters = Boolean(search || category || kind);
+  const isBare = !tpl && !search && !category && !linked && !needed && !kind && page === 0;
+  const hasFilters = Boolean(search || category || linked || needed || kind);
   const lowest = tpl && sort === "price-asc" && shown === 0 && !flea.isPlaceholderData ? flea.data?.offers[0] : undefined;
   const empty =
     kind === "mine"
@@ -297,9 +327,18 @@ export function FleaView(props: { catalog: Items; profile: GameProfile | null; c
       )}
       <div className="grid min-w-0 grid-cols-1 gap-4">
         {tpl ? (
-          <ItemHeader key={tpl} item={catalog.byId.get(tpl)} lowest={lowest} onBack={backToFlea} />
+          <ItemHeader key={tpl} item={catalog.byId.get(tpl)} lowest={lowest} onBack={backToFlea} onSearch={searchFor} />
         ) : (
           <>
+            {(linked || needed) && (
+              <SearchedFor
+                key={linked || needed}
+                item={catalog.byId.get(linked || needed)}
+                kind={linked ? "linked" : "needed"}
+                onOpen={() => open(linked || needed)}
+                onClear={() => change({ collegati: "", chiede: "" }, false)}
+              />
+            )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
               <SearchField hotkey label={t("Cerca un oggetto nel flea", "Search for an item on the flea")} value={text} onChange={(value) => change({ q: value })} />
               <div className="flex gap-3 lg:hidden">
@@ -333,7 +372,7 @@ export function FleaView(props: { catalog: Items; profile: GameProfile | null; c
         {flea.data?.total === 0 && (
           <Notice icon={kind === "mine" ? "flea" : "search"}>
             <p>{empty}</p>
-            {hasFilters && kind !== "mine" && <button type="button" className="btn-quiet text-ink" onClick={() => change({ q: "", categoria: "", da: "" })}>{t("Togli i filtri", "Clear filters")}</button>}
+            {hasFilters && kind !== "mine" && <button type="button" className="btn-quiet text-ink" onClick={() => change({ q: "", categoria: "", collegati: "", chiede: "", da: "" })}>{t("Togli i filtri", "Clear filters")}</button>}
           </Notice>
         )}
         {flea.data && flea.data.total > 0 && (

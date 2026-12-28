@@ -11,8 +11,8 @@ using Tarkompanion.Client.Map;
 namespace Tarkompanion.Client;
 
 /// <summary>
-///     In a raid, tells the server where this player is four times a second, and draws the map of the level when the server has
-///     none yet. Nothing is shown in the game, and nothing about anybody else is sent.
+///     In a raid, tells the server where this player is four times a second and how many others there are, and draws the map of
+///     the level when the server has none yet. Nothing is shown in the game, and where the others are is never sent.
 /// </summary>
 internal class RaidWatch
 {
@@ -21,7 +21,7 @@ internal class RaidWatch
     private static readonly TimeSpan _retry = TimeSpan.FromSeconds(10);
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
 
-    private record Position(string Location, float X, float Y, float Z, float Heading, bool Drawable, float? Progress, List<RaidExit> Exits);
+    private record Position(string Location, float X, float Y, float Z, float Heading, bool Drawable, float? Progress, List<RaidExit> Exits, List<RaidGroup> Crowd);
 
     private record PositionAnswer(bool HasMap);
 
@@ -32,6 +32,8 @@ internal class RaidWatch
     private string? _location;
     private List<RaidExit> _exits = [];
     private DateTime _nextExits;
+    private readonly RaidCrowd _counter = new();
+    private List<RaidGroup> _crowd = [];
 
     public async Task Run(CancellationToken stop)
     {
@@ -66,6 +68,7 @@ internal class RaidWatch
                     // They change rarely: a car leaves, a switch is pulled
                     _nextExits = DateTime.UtcNow + _exitPace;
                     _exits = ReadExits(world, player);
+                    _crowd = ReadCrowd(world);
                 }
 
                 var place = player.Position;
@@ -78,7 +81,8 @@ internal class RaidWatch
                     player.Rotation.x,
                     drawable,
                     _drawing is { IsCompleted: false } ? _progress : null,
-                    _exits
+                    _exits,
+                    _crowd
                 );
                 using var response = await Send("/webfleagame/position", JsonContent.Create(body, options: _json), stop);
                 if (response.StatusCode == HttpStatusCode.NotFound)
@@ -128,6 +132,26 @@ internal class RaidWatch
             {
                 _exitsFailed = true;
                 Plugin.Logger.LogWarning($"exits not read: {exception}");
+            }
+
+            return [];
+        }
+    }
+
+    private bool _crowdFailed;
+
+    private List<RaidGroup> ReadCrowd(GameWorld world)
+    {
+        try
+        {
+            return _counter.Read(world);
+        }
+        catch (Exception exception)
+        {
+            if (!_crowdFailed)
+            {
+                _crowdFailed = true;
+                Plugin.Logger.LogWarning($"players not counted: {exception}");
             }
 
             return [];

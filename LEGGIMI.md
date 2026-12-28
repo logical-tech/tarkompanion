@@ -33,7 +33,36 @@ Se SPT non è in `C:\spt\SPT_Runtime`, imposta la variabile `SPT_DIR`. Le altre 
 - **Tema**: Classico oppure OLED (nero vero, colori più morbidi), dal pulsante in alto a destra. Resta su quel dispositivo.
 - **Classifica**: tutti i giocatori del server, anche senza account sul sito, ordinati per livello, raid, uccisioni, patrimonio e altro. I numeri sono quelli che il gioco salva nel profilo e contano le raid da PMC. Il patrimonio è tutto quello che uno possiede, a prezzi di listino, e lo vedono tutti.
 - **Caricamento della raid**: quando il gioco comincia a caricare, sul sito si apre da solo un popup con il tempo che manca, e all'inizio dice IN RAID. Serve la mod `client/` 0.9.0. Il gioco non sa quanto manca: è una stima sul caricamento precedente della stessa mappa (o dell'ultima giocata, se è nuova), quindi il primo in assoluto mostra solo il tempo trascorso. I tempi sono in `user\mods\Tarkompanion\loadings`.
-- Le parti montate sulle armi e l'equipaggiamento addosso si cambiano solo dal gioco.
+
+## Stash come nel gioco
+
+- Armi e caricatori mostrano i colpi che hanno dentro, le armi anche il calibro.
+- Un doppio clic apre un contenitore in una finestra: se ne possono tenere aperte quante si vuole, spostarle dal titolo e trascinare gli oggetti da una all'altra. Sul telefono si apre una scheda alla volta.
+- Il tasto destro su un oggetto apre il menu: apri, ispeziona, equipaggia, dividi, vendi e così via, più le ricerche nel flea "Filtra per oggetto", "Cerca collegati" (quello che ci si monta o che lo usa) e "Cerca richiesti" (le offerte che lo vogliono in cambio).
+
+## Da trovare
+
+Elenca gli oggetti che chiedono le quest attive e il prossimo livello di ogni area del rifugio, con quanti ne hai già e dove va ognuno. Si aggiorna da sola.
+
+- Un oggetto posseduto conta una volta sola: se ne servono 3 per una quest e 1 per il rifugio, il totale è 4. Quelli già consegnati non si contano più.
+- Dove serve "trovato in raid" contano solo quelli.
+- Non ci sono le quest che chiedono un'arma montata in un certo modo, né quelle che il gioco tiene nascoste.
+
+## Munizioni
+
+I numeri vengono dal database dell'SPT installato, quindi cambiano da soli con lui. Si parte dai calibri delle armi che possiedi e si sceglie la classe della corazza di chi si ha davanti.
+
+- I colpi per uccidere sono una stima nostra: al petto, contro una piastra tipica di quella classe, con le formule della corazza (`web/src/client/ballistics.ts`).
+
+## Equipaggiamento
+
+Accanto allo stash (sul telefono, nella scheda Equipaggiamento) c'è quello che indossa il personaggio, con tasche, gilet, zaino e contenitore sicuro.
+
+- **Indossare**: trascina l'oggetto sul posto, oppure aprilo e premi "Equipaggia". Un posto vuoto, se lo tocchi, elenca quello che possiedi e che ci va. Quello che c'era prima torna nello stash.
+- **Piastre e accessori**: apri un'armatura o un'arma, anche nello stash, e usa i riquadri sotto "Parti". Il bordo rosso segna un pezzo che manca e senza il quale l'arma non funziona.
+- **Colpi**: trascinali sul caricatore, oppure aprilo e premi "Carica" o "Togli i colpi". Le scatole di munizioni e le casse sigillate si aprono dalla loro scheda.
+- SPT accetta qualunque spostamento, quindi compatibilità, conflitti e ingombro li controlla la mod, in `mod/Gear.cs`. Le protezioni cucite, le tasche e la piastrina non si tolgono. Il calcio si piega solo nel gioco.
+- Con Tarkov aperto serve la mod `client/` 0.11.0.
 
 ## Rifugio
 
@@ -55,7 +84,8 @@ La pagina Mappa mostra dove sei durante la raid, solo sul sito: nel gioco non co
 - Le mappe sono in `user\mods\Tarkompanion\maps`. Per ridisegnarne una, a server spento cancella i suoi due file (`.png` e `.json`).
 - Factory e The Lab hanno una mappa per piano, e Ground Zero ha anche i sotterranei: il sito segue il tuo piano, oppure ne scegli un altro. Le altezze sono in `client/Map/IndoorLevel.cs` e `client/Map/Basement.cs`. Le altre mappe all'aperto mostrano solo la vista dall'alto. Manca solo Icebreaker. Se cambi il disegno, alza `Version` in `LevelMap.cs` e in `mod/Maps.cs`: le mappe vecchie vengono rifatte.
 - Per provare in fretta: con `ExitButton = true` in `BepInEx/config/com.simo.tarkompanion.cfg` il menu ESC ha il pulsante ESCI SALVO, che chiude la raid da sopravvissuto. Di base è spento.
-- La mod manda solo la posizione del proprio giocatore e le sue uscite: verdi se pronte, arancioni se hanno una condizione. Quelle segrete non compaiono.
+- Accanto alla mappa c'è chi è nel raid: giocatori vivi (tu, gli amici, i PMC simulati), Scav, e quali boss, goon, cultisti e altri sono comparsi o sono stati eliminati. Sono solo conteggi, mai posizioni. Serve la mod `client/` 0.12.0.
+- Di posizioni la mod manda solo quella del proprio giocatore e le sue uscite: verdi se pronte, arancioni se hanno una condizione. Quelle segrete non compaiono.
 - I nomi delle zone sono in `web/src/client/places.ts` e vengono da [tarkov.dev](https://github.com/the-hideout/tarkov-dev), licenza MIT. Per The Labyrinth, Icebreaker e Terminal non ce ne sono.
 - I punti segnati a mano restano nel browser dove li hai messi.
 - L'idea di disegnare la mappa partendo dal livello stesso viene da [Field Tablet](https://github.com/PappySmokePole/FieldTablet) di PappySmokePole. Il codice che disegna qui è nostro.

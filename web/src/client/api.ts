@@ -5,12 +5,14 @@ import { useEffect, useMemo, useState } from "react";
 import type {
   ActionResult,
   Actions,
+  AmmoTable,
   Catalog,
   CatalogItem,
   Category,
   FleaPage,
   HideoutPlan,
   HideoutState,
+  ItemNeed,
   LinkableProfile,
   LiveEvent,
   LiveNews,
@@ -21,6 +23,8 @@ import type {
   PlayerStats,
   Raid,
   Stash,
+  Fit,
+  MountOption,
   TradeActions,
   TradePage,
 } from "../shared/types.ts";
@@ -60,7 +64,14 @@ const messages: Record<string, string> = {
   no_space: t("Non c'è abbastanza spazio.", "There is not enough space."),
   item_gone: t("Questo oggetto non è più lì.", "This item is no longer there."),
   item_locked: t("È bloccato o fissato: sbloccalo dal gioco.", "It is locked or pinned: unlock it in game."),
-  attached: t("È montato su un altro oggetto: smontalo dal gioco.", "It is mounted on another item: detach it in game."),
+  attached: t("È montato su un altro oggetto: smontalo prima.", "It is mounted on another item: take it off first."),
+  built_in: t("Questa parte è fissa: non si può togliere.", "This part is fixed: it cannot be removed."),
+  slot_taken: t("Questo posto è già occupato.", "This slot is already taken."),
+  conflict: t("Non va d'accordo con qualcos'altro che è già montato o indossato.", "It does not go together with something already fitted or worn."),
+  folded: t("Prima apri il calcio dell'arma nel gioco.", "Unfold the weapon's stock in game first."),
+  no_room_to_grow: t("Così l'oggetto diventa più grande e lì non ci sta: spostalo dove c'è spazio intorno.", "This makes the item bigger and it no longer fits there: move it where there is room around it."),
+  magazine_full: t("Questo caricatore è già pieno.", "This magazine is already full."),
+  no_rounds: t("Non ci sono colpi da togliere.", "There are no rounds to take out."),
   not_empty: t("Prima svuotalo: dentro c'è ancora qualcosa.", "Empty it first: there is still something inside."),
   not_tradable: t("Questo oggetto non si può scambiare sul flea.", "This item cannot be traded on the flea."),
   fir_only: t("Sul flea si vendono solo oggetti trovati in raid.", "Only items found in raid can be sold on the flea."),
@@ -68,9 +79,9 @@ const messages: Record<string, string> = {
   price_changed: t("Il prezzo è appena cambiato. Controllalo e riprova.", "The price has just changed. Check it and try again."),
   bad_price: t("Questo prezzo non va bene.", "This price is not valid."),
   bad_place: t("Qui non ci sta.", "It does not fit here."),
-  not_accepted: t("Questo contenitore non accetta questo oggetto.", "This container does not accept this item."),
+  not_accepted: t("Questo oggetto qui non può andare.", "This item cannot go here."),
   container_locked: t("Questo contenitore è chiuso a chiave.", "This container is locked."),
-  inside_itself: t("Un contenitore non può finire dentro se stesso.", "A container cannot go inside itself."),
+  inside_itself: t("Un oggetto non può finire dentro se stesso.", "An item cannot go inside itself."),
   cannot_merge: t("Questi mucchi non si possono unire.", "These stacks cannot be merged."),
   not_on_site: t("Non ha ancora un account su questo sito, quindi non può rispondere. Puoi però mandare un regalo.", "This player has no account on this site yet, so they cannot answer. You can still send a gift."),
   friend_playing: t("Ora lo stash del tuo amico non si può toccare: è in raid, o ha Tarkov aperto senza la mod Tarkompanion.", "Your friend's stash cannot be changed right now: they are in raid, or have Tarkov open without the Tarkompanion mod."),
@@ -104,7 +115,14 @@ const detailed: Record<string, (detail: number) => string> = {
   offers_full: (max) => t(`Hai già ${max} offerte sul flea, il massimo per la tua reputazione.`, `You already have ${max} offers on the flea, the most for your reputation.`),
 };
 
-export const reason = (code: string, detail: number | null = null) =>
+/** What an item cannot stay together with comes after the code: "conflict:template" */
+function conflictWith(tpl: string) {
+  const name = queryClient.getQueryData<Catalog>(["catalog"])?.items.find((item) => item.id === tpl)?.name;
+  return name && t(`Non va d'accordo con: ${name}.`, `It does not go together with: ${name}.`);
+}
+
+export const reason = (code: string, detail: number | null = null): string =>
+  (code.startsWith("conflict:") && (conflictWith(code.slice(9)) || messages.conflict)) ||
   (detail !== null && detailed[code]?.(detail)) || messages[code] || t("Qualcosa è andato storto. Riprova.", "Something went wrong. Try again.");
 
 export const explain = (error: unknown) => (error instanceof ApiError ? reason(error.code, error.detail) : reason(""));
@@ -140,6 +158,11 @@ export const useProfiles = () =>
 export const usePlayers = () =>
   useQuery({ queryKey: ["players"], queryFn: () => call<PlayerStats[]>("/api/players"), refetchInterval: 30_000 });
 export const useStash = () => useQuery({ queryKey: ["stash"], queryFn: () => call<Stash>("/api/stash") });
+/** Where an item can go now. Asked when it is picked up or looked at. */
+export const useFits = (itemId: string | null) =>
+  useQuery({ queryKey: ["fits", itemId], queryFn: () => call<Fit[]>(`/api/fits?item=${itemId}`), enabled: itemId !== null, staleTime: 0 });
+export const useOptions = (parentId: string, slot: string) =>
+  useQuery({ queryKey: ["options", parentId, slot], queryFn: () => call<MountOption[]>(`/api/options?${new URLSearchParams({ item: parentId, slot })}`), staleTime: 0 });
 export const useFlea = (params: string) =>
   useQuery({
     queryKey: ["flea", params],
@@ -165,7 +188,7 @@ export const useAct = <K extends keyof Actions>(name: K) => {
     onSettled: () =>
       queryClient.isMutating({ mutationKey: ["act"] }) > 1
         ? undefined
-        : Promise.all(["stash", "flea", "quote", "mail", "hideout"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
+        : Promise.all(["stash", "fits", "options", "flea", "quote", "mail", "hideout", "needs"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
   });
   /** Unlike the callbacks of mutate, this one also runs when the item is gone and its panel with it */
   const run = (body: Actions[K], onDone: (result: ActionResult) => void) => void mutation.mutateAsync(body).then(onDone, () => {});
@@ -175,6 +198,9 @@ export const useAct = <K extends keyof Actions>(name: K) => {
 export const useMail = () => useQuery({ queryKey: ["mail"], queryFn: () => call<Mail[]>("/api/mail") });
 export const useHideoutPlan = () =>
   useQuery({ queryKey: ["hideoutPlan"], queryFn: () => call<HideoutPlan>("/api/hideout/plan"), staleTime: Infinity });
+export const useAmmo = () => useQuery({ queryKey: ["ammo"], queryFn: () => call<AmmoTable>("/api/ammo"), staleTime: Infinity });
+/** Changes to the stash are told at once. What only moves a quest forward is not, so it is also read now and then. */
+export const useNeeds = () => useQuery({ queryKey: ["needs"], queryFn: () => call<ItemNeed[]>("/api/needs"), refetchInterval: 10_000 });
 /** Read again when something should be ready, and now and then because fuel and progress go on by themselves */
 export const useHideout = (isOpen: boolean) =>
   useQuery({
@@ -226,11 +252,11 @@ export function useCatalog() {
 
 const affected: Record<LiveEvent, string[]> = {
   profiles: ["me", "profiles", "players", "trades"],
-  stash: ["stash", "quote", "hideout"],
+  stash: ["stash", "fits", "options", "quote", "hideout", "needs"],
   flea: ["flea"],
   mail: ["mail"],
   trades: ["trades"],
-  spt: ["me", "profiles", "players", "stash", "flea", "mail", "trades", "catalog", "hideout", "hideoutPlan"],
+  spt: ["me", "profiles", "players", "stash", "flea", "mail", "trades", "catalog", "hideout", "hideoutPlan", "ammo", "needs"],
 };
 
 /** A page left open while the site was updated still runs the old code, which may not understand the new data */

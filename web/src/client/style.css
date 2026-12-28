@@ -151,6 +151,11 @@
   background-size: var(--cell) var(--cell);
 }
 
+/* Slots with nothing in them, as the game shades them */
+@utility hatch {
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--color-line), transparent 70%) 5px 6px);
+}
+
 /* Label and its busy twin share one cell, so the button never changes width */
 @utility stack {
   display: inline-grid;
@@ -308,6 +313,18 @@
   transition-delay: 0s;
 }
 
+@media (width < 64rem) {
+  .menu.max-lg\:origin-bottom-right {
+    transform-origin: bottom right;
+  }
+}
+
+/* Bars that say how much. They stretch to a new value instead of jumping. */
+.meter > * {
+  transform-origin: left;
+  transition: transform var(--slow) var(--ease-soft);
+}
+
 .toast {
   opacity: 0;
   translate: 0 16px;
@@ -363,6 +380,24 @@
   transition: none;
 }
 
+/* Floating windows and the menu of an item open where they were asked for, at once */
+.window,
+.item-menu {
+  transition:
+    opacity var(--quick) ease-out,
+    scale var(--quick) var(--ease-soft);
+}
+.item-menu {
+  transform-origin: top left;
+}
+@starting-style {
+  .window,
+  .item-menu:popover-open {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
 /* Popup: grows a little from the middle of the page */
 .popup {
   transition:
@@ -414,6 +449,9 @@
   .check-path {
     animation: none;
   }
+  .meter > * {
+    transition: none;
+  }
   .slider[data-ready],
   .toast,
   .menu {
@@ -421,7 +459,9 @@
     translate: var(--x, 0) 0;
     scale: 1;
   }
-  .popup {
+  .popup,
+  .window,
+  .item-menu {
     transition-property: opacity;
     scale: 1 !important;
   }

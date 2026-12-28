@@ -1,6 +1,6 @@
 import { type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Stash, StashItem } from "../shared/types.ts";
-import { explain, type Items, queryClient, useAct } from "./api.ts";
+import type { Fit, Stash, StashItem } from "../shared/types.ts";
+import { explain, type Items, queryClient, useAct, useFits } from "./api.ts";
 import { Glyph } from "./icons.tsx";
 import { EASE, isStill } from "./motion.ts";
 import { Icon, tintOf, toast } from "./ui.tsx";
@@ -17,8 +17,10 @@ export type Carried = {
 };
 /** What a grid shows, for finding the place under the pointer */
 export type GridInfo = { parentId: string; slot: string; width: number; height: number; items: StashItem[] };
-/** Where the item would go if it were let go now */
-export type Target = Cell & { grid: Element; kind: "place" | "merge" | "into" | "blocked"; w: number; h: number; under?: StashItem };
+/** A slot of the character or of an item, with what is in it */
+export type SlotInfo = { parentId: string; slot: string; item?: StashItem };
+/** Where the item would go if it were let go now. With a fit it is mounted or loaded, on the item under it or in the slot. */
+export type Target = Cell & { grid: Element; kind: "place" | "merge" | "into" | "mount" | "blocked"; w: number; h: number; under?: StashItem; fit?: Fit };
 
 export const sizeOf = (item: StashItem, rotated = item.rotated) => {
   const [w, h] = [item.w ?? 1, item.h ?? 1];
@@ -55,7 +57,10 @@ function findPlace(carried: Carried, cell: Cell, { items, width, height }: GridI
 /** Change items on the page at once. The server has the last word when it answers. */
 const patch = (change: (item: StashItem) => StashItem | null) => {
   void queryClient.cancelQueries({ queryKey: ["stash"] });
-  queryClient.setQueryData<Stash>(["stash"], (stash) => stash && { ...stash, items: stash.items.flatMap((item) => change(item) ?? []) });
+  queryClient.setQueryData<Stash>(["stash"], (stash) => {
+    const apply = (items: StashItem[]) => items.flatMap((item) => change(item) ?? []);
+    return stash && { ...stash, items: apply(stash.items), worn: apply(stash.worn) };
+  });
 };
 
 /** Where on the screen an item was let go, so it can settle into its cell from there */
@@ -69,19 +74,24 @@ export function takeLetGo(id: string) {
 
 const LONG_PRESS = 320;
 
-export function useCarry(catalog: Items, onOpen: (item: StashItem) => void) {
+/** OnHold is for a finger that rests on an item and leaves without moving it */
+export function useCarry(catalog: Items, onOpen: (item: StashItem) => void, onHold?: (item: StashItem, at: Cell) => void) {
   const [carried, setCarried] = useState<Carried | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
   const [problem, setProblem] = useState("");
   const move = useAct("move");
   const merge = useAct("merge");
+  const mount = useAct("mount");
+  const load = useAct("load");
+  const fits = useFits(carried?.item.id ?? null).data;
 
   const grids = useRef(new Map<Element, GridInfo>());
+  const slots = useRef(new Map<Element, SlotInfo>());
   const preview = useRef<HTMLDivElement>(null);
   const pointer = useRef<Cell>({ x: 0, y: 0 });
   /** The listeners outlive the render that added them, so they read the state from here */
-  const now = useRef({ carried, target });
-  now.current = { carried, target };
+  const now = useRef({ carried, target, fits });
+  now.current = { carried, target, fits };
   const wasHeld = useRef(false);
   const endPress = useRef<() => void>(() => {});
 
@@ -103,18 +113,32 @@ export function useCarry(catalog: Items, onOpen: (item: StashItem) => void) {
       const entry = catalog.byId.get(under.tpl);
       const on = { grid, under, x: under.x!, y: under.y!, ...sizeOf(under) };
       if (under.tpl === moving.item.tpl && (entry?.stack ?? 1) > 1) return { ...on, kind: "merge" };
+      // Rounds go in a magazine, a part goes on the weapon under it
+      const fit = now.current.fits?.find((fit) => fit.parent === under.id && !fit.taken);
+      if (fit) return { ...on, kind: "into", fit };
       if (entry?.grids.length) return { ...on, kind: "into" };
     }
     const { wanted, place } = findPlace(moving, cell, info);
     return { grid, kind: place ? "place" : "blocked", ...(place ?? wanted), ...size };
   };
 
+  const aimSlot = (element: Element, moving: Carried): Target => {
+    const { parentId, slot, item } = slots.current.get(element)!;
+    const known = now.current.fits;
+    const fit = known?.find((fit) => fit.parent === parentId && fit.slot === slot);
+    // Rounds dropped on a loaded slot go in the magazine that is there
+    const inside = item && known?.find((fit) => fit.parent === item.id && !fit.taken);
+    const isOwn = item?.id === moving.item.id;
+    return { grid: element, x: 0, y: 0, w: 1, h: 1, ...(!isOwn && (inside || fit || !known) ? { kind: "mount", fit: inside ?? fit ?? { parent: parentId, slot, taken: item !== undefined } } : { kind: "blocked" }) };
+  };
+
   const isSame = (a: Target | null, b: Target | null) =>
-    a === b || (a && b && a.grid === b.grid && a.kind === b.kind && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
+    a === b || (a && b && a.grid === b.grid && a.kind === b.kind && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.fit?.slot === b.fit?.slot);
   const aimAt = (at: Cell, moving = now.current.carried) => {
     if (!moving) return;
-    const grid = document.elementsFromPoint(at.x, at.y).find((element) => grids.current.has(element));
-    const next = grid ? aim(grid, cellOf(grid, at), moving) : null;
+    // A window hides what is behind it from the pointer too
+    const over = document.elementsFromPoint(at.x, at.y).find((element) => grids.current.has(element) || slots.current.has(element) || element.matches("[data-window]"));
+    const next = !over || over.matches("[data-window]") ? null : slots.current.has(over) ? aimSlot(over, moving) : aim(over, cellOf(over, at), moving);
     if (isSame(now.current.target, next)) return;
     // Letting go may come before the page is drawn again
     now.current.target = next;
@@ -158,16 +182,31 @@ export function useCarry(catalog: Items, onOpen: (item: StashItem) => void) {
     send(item, { parent: `to ${parentId}` }, () => move.mutateAsync({ itemId: item.id, parentId, rotated }));
   };
 
+  /** Into a slot or a magazine. What was in the slot goes back to the stash. */
+  const fitInto = (item: StashItem, { parent, slot }: Fit) => {
+    cancel();
+    if (slot === "cartridges") return void load.mutateAsync({ itemId: item.id, intoId: parent }).catch((error) => toast(explain(error), { tone: "bad" }));
+    const request = () => mount.mutateAsync({ itemId: item.id, parentId: parent, slot, replace: true });
+    const { items = [], worn = [] } = queryClient.getQueryData<Stash>(["stash"]) ?? {};
+    const old = [...items, ...worn].find((entry) => entry.parent === parent && entry.slot === slot);
+    if (old) patch((entry) => (entry.id === old.id ? { ...entry, parent: "to stash" } : entry));
+    // Of a stack only one goes in, and the server says what is left
+    send(item, item.count > 1 ? {} : { parent, slot, x: null, y: null, rotated: false }, request, old);
+  };
+
   const drop = (to: Target | null) => {
     const moving = now.current.carried;
     if (!moving || !to) return cancel();
     const { item, rotated, held } = moving;
-    const info = grids.current.get(to.grid)!;
     if (to.kind === "blocked") {
-      if (held) cancel();
-      else setProblem(t("Qui non ci sta.", "It does not fit here."));
-      return;
+      const isOnSlot = slots.current.has(to.grid) && slots.current.get(to.grid)!.item?.id !== item.id;
+      const text = isOnSlot ? t("Qui non si può mettere.", "It cannot go here.") : t("Qui non ci sta.", "It does not fit here.");
+      if (!held) return setProblem(text);
+      cancel();
+      return isOnSlot ? toast(text, { tone: "bad" }) : undefined;
     }
+    if (to.fit) return fitInto(item, to.fit);
+    const info = grids.current.get(to.grid)!;
     // Let go on a case, it goes in. Tapped, the case opens to choose where.
     if (to.kind === "into") return held ? placeFirstFree(to.under!.id) : onOpen(to.under!);
     if (to.kind === "merge") {
@@ -202,30 +241,33 @@ export function useCarry(catalog: Items, onOpen: (item: StashItem) => void) {
     wasHeld.current = false;
     if (event.button !== 0 || item.fixed || now.current.carried) return;
     const grid = event.currentTarget.closest("[data-grid]");
-    if (!grid) return;
     const id = event.pointerId;
     const isTouch = event.pointerType === "touch";
     const from = { x: event.clientX, y: event.clientY };
     pointer.current = from;
-    const cell = cellOf(grid, from);
+    const cell = grid ? cellOf(grid, from) : null;
     let isHeld = false;
+    let isMoved = false;
     let frame = 0;
 
     const start = () => {
       isHeld = wasHeld.current = true;
       if (isTouch) navigator.vibrate?.(12);
-      const moving = { item, rotated: item.rotated, grab: { x: cell.x - item.x!, y: cell.y - item.y! }, held: true };
+      const moving = { item, rotated: item.rotated, grab: cell ? { x: cell.x - item.x!, y: cell.y - item.y! } : { x: 0, y: 0 }, held: true };
       now.current.carried = moving;
       setProblem("");
       setCarried(moving);
       aimAt(pointer.current, moving);
       const scroll = () => {
-        const { y } = pointer.current;
+        const { x, y } = pointer.current;
         const near = 72;
-        const by = y < near ? y - near : y > innerHeight - near ? y - innerHeight + near : 0;
+        // The panel beside the stash scrolls by itself when the pointer is near its ends
+        const panel = document.querySelector("dialog[open] [data-scroll]") ?? document.elementsFromPoint(x, y).find((element) => element.matches("[data-scroll]"));
+        const box = panel?.getBoundingClientRect();
+        const [top, bottom] = [Math.max(0, box?.top ?? 0), Math.min(innerHeight, box?.bottom ?? innerHeight)];
+        const by = y < top + near ? y - top - near : y > bottom - near ? y - bottom + near : 0;
         if (by) {
-          const inSheet = document.querySelector("dialog[open] [data-scroll]");
-          (inSheet ?? document.scrollingElement)?.scrollBy(0, by / 5);
+          (panel ?? document.scrollingElement)?.scrollBy(0, by / 5);
           aimAt(pointer.current);
         }
         frame = requestAnimationFrame(scroll);
@@ -243,6 +285,7 @@ export function useCarry(catalog: Items, onOpen: (item: StashItem) => void) {
         if (isTouch) return;
         start();
       }
+      isMoved ||= distance > 10;
       place();
       aimAt(pointer.current);
     };
@@ -250,7 +293,10 @@ export function useCarry(catalog: Items, onOpen: (item: StashItem) => void) {
       if (up.pointerId !== id) return;
       stop();
       if (!isHeld) return;
-      drop(now.current.target);
+      if (isTouch && !isMoved && onHold) {
+        cancel();
+        onHold(item, pointer.current);
+      } else drop(now.current.target);
       // Long enough for the click that comes with it
       setTimeout(() => (wasHeld.current = false), 50);
     };
@@ -287,6 +333,11 @@ export function useCarry(catalog: Items, onOpen: (item: StashItem) => void) {
     drop(aim(grid, focused ? { x: focused.x!, y: focused.y! } : cellOf(grid, { x: event.clientX, y: event.clientY }), moving));
   };
 
+  const tapSlot = (element: Element) => {
+    const moving = now.current.carried;
+    if (moving && !moving.held && slots.current.has(element)) drop(aimSlot(element, moving));
+  };
+
   const active = carried !== null;
   useEffect(() => {
     if (!active) return;
@@ -314,10 +365,17 @@ export function useCarry(catalog: Items, onOpen: (item: StashItem) => void) {
     },
     [],
   );
+  const registerSlot = useMemo(
+    () => (element: Element, info: SlotInfo) => {
+      slots.current.set(element, info);
+      return () => void slots.current.delete(element);
+    },
+    [],
+  );
   const leave = () => !now.current.carried?.held && setTarget(null);
 
   return {
-    carried, target, problem, preview, pick, cancel, rotate, placeFirstFree, press, point, tap, leave, register, place,
+    carried, target, fits, problem, preview, pick, cancel, rotate, placeFirstFree, press, point, tap, tapSlot, leave, register, registerSlot, place,
     /** The click that follows a drag is not a click */
     isAfterDrag: () => wasHeld.current,
     isHeld: () => now.current.carried?.held ?? false,
@@ -343,7 +401,7 @@ export function Preview({ carry, catalog, cell }: { carry: Carry; catalog: Items
   const { item, rotated, grab } = carried;
   const size = sizeOf(item, rotated);
   // The grid of an open case may have cells of another size
-  const side = target ? target.grid.getBoundingClientRect().width / Number((target.grid as HTMLElement).dataset.grid) : cell;
+  const side = target && target.kind !== "mount" && target.grid.matches("[data-grid]") ? target.grid.getBoundingClientRect().width / Number((target.grid as HTMLElement).dataset.grid) : cell;
   const entry = catalog.byId.get(item.tpl);
   const tone = target?.kind === "blocked" ? "border-bad" : "border-brass";
   return (
@@ -390,7 +448,7 @@ export function CarryBar({ carry, catalog, parentId }: { carry: Carry; catalog: 
         </span>
         <p className="min-w-0 text-pretty">
           {t("Tocca dove mettere ", "Tap where to put ")}<strong>{entry?.shortName || t("l'oggetto", "the item")}</strong>
-          <span className="text-muted">{t(": una cella libera, un contenitore o un mucchio uguale.", ": a free cell, a container or a matching stack.")}</span>
+          <span className="text-muted">{t(": una cella libera, un contenitore, un mucchio uguale o un posto segnato in verde.", ": a free cell, a container, a matching stack or a slot marked in green.")}</span>
         </p>
       </div>
       {carry.problem && <p key={carry.problem} role="alert" className="enter-shake text-bad">{carry.problem}</p>}

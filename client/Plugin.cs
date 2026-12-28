@@ -31,7 +31,7 @@ public class Plugin : BasePlugin
 
     private record CheckAnswer(bool Again, List<ItemCheck> Items, GameStep? Step);
 
-    private record ItemCheck(string Id, bool Gone, double? Count, int? X, int? Y);
+    private record ItemCheck(string Id, bool Gone, double? Count, int? X, int? Y, string? Parent, string? Slot);
 
     public override void Load()
     {
@@ -224,6 +224,11 @@ public class Plugin : BasePlugin
             else if (found && check.Count is { } count && item!.StackObjectsCount != (int)count)
             {
                 Log.LogWarning($"item {check.Id} should be {count} and is {item.StackObjectsCount}");
+                matches = false;
+            }
+            else if (found && check.Slot is { } slot && item!.CurrentAddress?.Container is var container && (container?.ID != slot || container.ParentItem?.Id != check.Parent))
+            {
+                Log.LogWarning($"item {check.Id} should be in {slot} and is in {container?.ID}");
                 matches = false;
             }
             else if (found && check.X is { } x && check.Y is { } y)

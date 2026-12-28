@@ -1,16 +1,18 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { type ReactNode, StrictMode, useEffect, useRef, useState } from "react";
+import { type FocusEvent, type ReactNode, StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Me, StashItem } from "../shared/types.ts";
 import { LinkProfile, SignIn } from "./Access.tsx";
 import { authClient, explain, queryClient, useCatalog, useHideout, useLive, useMail, useMe, useStash, useTrades } from "./api.ts";
-import { FleaView } from "./FleaView.tsx";
+import { AmmoView } from "./AmmoView.tsx";
+import { fleaParams, FleaView } from "./FleaView.tsx";
 import { HideoutView } from "./HideoutView.tsx";
 import { type Drawing, Glyph } from "./icons.tsx";
 import { MailView } from "./MailView.tsx";
 import { MapView } from "./MapView.tsx";
+import { NeededView } from "./NeededView.tsx";
 import { PlayersView } from "./PlayersView.tsx";
-import { type Theme, useSlider, useTheme } from "./motion.ts";
+import { type Theme, useIsWide, useMedia, useSlider, useTheme } from "./motion.ts";
 import { go, goToView, useRoute, useScroll, type View } from "./route.ts";
 import { rememberStash, StashView } from "./StashView.tsx";
 import { RaidLoading } from "./RaidLoading.tsx";
@@ -19,14 +21,18 @@ import { TradesView } from "./TradesView.tsx";
 import { Amount, Bones, Choice, currencyOf, Notice, Toast } from "./ui.tsx";
 import { language, languages, setLanguage, t } from "./lang.ts";
 
-const sections: { view: View; label: string; icon: Drawing }[] = [
+type Section = { view: View; label: string; icon: Drawing };
+/** The first ones are always at hand. Where there is no room the others wait in a menu. */
+const sections: Section[] = [
   { view: "stash", label: "Stash", icon: "stash" },
   { view: "flea", label: "Flea", icon: "flea" },
+  { view: "needed", label: t("Da trovare", "Needed"), icon: "needed" },
+  { view: "map", label: t("Mappa", "Map"), icon: "map" },
+  { view: "ammo", label: t("Munizioni", "Ammo"), icon: "ammo" },
+  { view: "hideout", label: t("Rifugio", "Hideout"), icon: "hideout" },
   { view: "trades", label: t("Scambi", "Trades"), icon: "trades" },
   { view: "mail", label: t("Posta", "Mail"), icon: "mail" },
-  { view: "hideout", label: t("Rifugio", "Hideout"), icon: "hideout" },
   { view: "players", label: t("Classifica", "Ranking"), icon: "ranking" },
-  { view: "map", label: t("Mappa", "Map"), icon: "map" },
 ];
 
 function describeGame(me: Me) {
@@ -35,10 +41,9 @@ function describeGame(me: Me) {
   return me.profile.playing ? t("Gioco aperto", "Game open") : t("Gioco chiuso", "Game closed");
 }
 
-/** Opens under the button, closes with Esc, with a click elsewhere or when the focus goes away */
-function AccountMenu({ me, connected }: { me: Me; connected: boolean }) {
+/** Opens next to its button, closes with Esc, with a click elsewhere or when the focus goes away */
+function useDropdown() {
   const [isOpen, setIsOpen] = useState(false);
-  const [theme, setTheme] = useTheme();
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -58,8 +63,72 @@ function AccountMenu({ me, connected }: { me: Me; connected: boolean }) {
     };
   }, [isOpen]);
 
+  const onBlur = (event: FocusEvent) => event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && setIsOpen(false);
+  return { isOpen, setIsOpen, box, button, onBlur };
+}
+
+function Count({ value }: { value: number }) {
   return (
-    <div ref={box} className="relative shrink-0" onBlur={(event) => event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node) && setIsOpen(false)}>
+    <span key={value} className="enter min-w-5 rounded-full bg-brass px-1.5 text-center text-xs leading-5 text-onbrass tabular-nums">
+      {value}<span className="sr-only">{t(" da vedere", " to see")}</span>
+    </span>
+  );
+}
+
+const tabStyle = "flex min-h-14 w-full flex-auto flex-col items-center justify-center gap-0.5 text-xs font-semibold whitespace-nowrap text-muted transition-colors duration-150 hover:text-ink aria-[current=page]:text-ink lg:h-full lg:flex-none lg:flex-row lg:gap-2 lg:px-2.5 lg:text-base xl:px-3.5";
+
+function TabFace({ icon, label, count }: { icon: Drawing; label: string; count: number }) {
+  return (
+    <>
+      <span className="relative">
+        <Glyph name={icon} className="size-6 lg:hidden xl:block xl:size-5" />
+        {count > 0 && <span key={count} aria-hidden className="enter absolute -top-1.5 left-3.5 min-w-4.5 rounded-full bg-brass px-1 text-center text-[0.7rem] leading-4.5 text-onbrass tabular-nums lg:hidden">{count}</span>}
+      </span>
+      {label}
+      {count > 0 && <span className="hidden lg:block"><Count key={count} value={count} /></span>}
+    </>
+  );
+}
+
+/** The sections there is no room for. On a wide screen it takes the name of the one that is open. */
+function MoreSections({ hidden, view, counts }: { hidden: Section[]; view: View; counts: Partial<Record<View, number>> }) {
+  const { isOpen, setIsOpen, box, button, onBlur } = useDropdown();
+  const isWide = useIsWide();
+  const current = hidden.find((section) => section.view === view);
+  const face = isWide ? current : undefined;
+  const count = hidden.reduce((sum, section) => sum + (counts[section.view] ?? 0), 0);
+  return (
+    <div ref={box} data-chosen={current ? "" : undefined} className="relative flex flex-1 lg:flex-none" onBlur={onBlur}>
+      <button ref={button} type="button" aria-expanded={isOpen} aria-current={current ? "page" : undefined} className={tabStyle} onClick={() => setIsOpen(!isOpen)}>
+        <TabFace icon={face?.icon ?? "more"} label={face?.label ?? t("Altro", "More")} count={count} />
+        <Glyph name="down" className={`hidden size-4 transition-[rotate] duration-150 lg:block ${isOpen ? "rotate-180" : ""}`} />
+      </button>
+      <ul data-open={isOpen || undefined} inert={!isOpen} className="menu absolute right-1 bottom-full z-30 mb-2 grid w-56 rounded-sm border border-line bg-panel p-1 shadow-lg shadow-black/60 max-lg:origin-bottom-right lg:top-full lg:right-0 lg:bottom-auto lg:mt-2">
+        {hidden.map((section) => (
+          <li key={section.view}>
+            <button
+              type="button"
+              aria-current={section.view === view ? "page" : undefined}
+              className="flex min-h-12 w-full items-center gap-3 rounded-sm px-3 text-left font-semibold transition-colors duration-150 hover:bg-raised active:bg-raised aria-[current=page]:text-brass"
+              onClick={() => { setIsOpen(false); goToView(section.view); }}
+            >
+              <Glyph name={section.icon} />
+              <span className="flex-1">{section.label}</span>
+              {(counts[section.view] ?? 0) > 0 && <Count value={counts[section.view]!} />}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function AccountMenu({ me, connected }: { me: Me; connected: boolean }) {
+  const { isOpen, setIsOpen, box, button, onBlur } = useDropdown();
+  const [theme, setTheme] = useTheme();
+
+  return (
+    <div ref={box} className="relative shrink-0" onBlur={onBlur}>
       <button ref={button} type="button" aria-expanded={isOpen} aria-label={t("Account e aspetto", "Account and appearance")} className="btn-bare aria-expanded:bg-raised aria-expanded:text-ink" onClick={() => setIsOpen(!isOpen)}>
         <Glyph name="person" className="size-6" />
       </button>
@@ -118,11 +187,14 @@ function Shell({ me }: { me: Me }) {
   const ready = (hideout.data?.running ?? []).filter((run) => run.ready && run.kind !== "circle").length;
   const counts: Partial<Record<View, number>> = { trades: news, mail: mail.data?.length, hideout: ready };
   const canChange = me.profile !== null && !me.profile.blocked;
-  const nav = useSlider<HTMLElement>(view);
-  useScroll(`${view}/${params.tpl ?? ""}/${params.pagina ?? ""}/${params.area ?? ""}`);
+  const isWide = useIsWide();
+  const hasRoom = useMedia("(width >= 100rem)");
+  const shown = hasRoom ? sections.length : isWide ? 6 : 4;
+  const nav = useSlider<HTMLElement>(`${view}/${shown}`);
+  useScroll(`${view}/${params.tpl ?? ""}/${params.pagina ?? ""}/${params.area ?? ""}/${params.collegati ?? ""}/${params.chiede ?? ""}/${params.calibro ?? ""}`);
 
   useEffect(() => {
-    if (stash.data) rememberStash(stash.data.items);
+    if (stash.data) rememberStash([...stash.data.items, ...stash.data.worn]);
   }, [stash.data]);
   const waiting = news + (mail.data?.length ?? 0) + ready;
   const title = `${waiting ? `(${waiting}) ` : ""}${sections.find((section) => section.view === view)!.label} · Tarkompanion`;
@@ -139,26 +211,14 @@ function Shell({ me }: { me: Me }) {
         </div>
         <nav ref={nav} aria-label={t("Sezioni", "Sections")} className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] lg:relative lg:inset-auto lg:self-stretch lg:border-0 lg:pb-0">
           <span aria-hidden className="slider -top-px h-0.5 bg-brass lg:top-auto lg:-bottom-px" />
-          {sections.map(({ view: value, label, icon }) => {
-            const count = counts[value] ?? 0;
-            return (
-              <button
-                key={value}
-                type="button"
-                data-chosen={view === value || undefined}
-                aria-current={view === value ? "page" : undefined}
-                onClick={() => goToView(value)}
-                className="flex min-h-14 flex-auto flex-col items-center justify-center gap-0.5 text-xs font-semibold whitespace-nowrap text-muted transition-colors duration-150 hover:text-ink aria-[current=page]:text-ink lg:flex-none lg:flex-row lg:gap-2 lg:text-base lg:px-2.5 xl:px-3.5"
-              >
-                <span className="relative">
-                  <Glyph name={icon} className="size-6 lg:hidden xl:block xl:size-5" />
-                  {count > 0 && <span key={count} aria-hidden className="enter absolute -top-1.5 left-3.5 min-w-4.5 rounded-full bg-brass px-1 text-center text-[0.7rem] leading-4.5 text-onbrass tabular-nums lg:hidden">{count}</span>}
-                </span>
-                {label}
-                {count > 0 && <span key={`${count}/wide`} className="enter hidden min-w-5 rounded-full bg-brass px-1.5 text-center text-xs leading-5 text-onbrass tabular-nums lg:block">{count}<span className="sr-only">{t(" da vedere", " to see")}</span></span>}
+          {sections.slice(0, shown).map(({ view: value, label, icon }) => (
+            <div key={value} data-chosen={view === value ? "" : undefined} className="flex flex-1 lg:flex-none">
+              <button type="button" aria-current={view === value ? "page" : undefined} onClick={() => goToView(value)} className={tabStyle}>
+                <TabFace icon={icon} label={label} count={counts[value] ?? 0} />
               </button>
-            );
-          })}
+            </div>
+          ))}
+          {shown < sections.length && <MoreSections hidden={sections.slice(shown)} view={view} counts={counts} />}
         </nav>
         <div className="flex items-center justify-end gap-2 sm:gap-3">
           <Wallet />
@@ -167,7 +227,7 @@ function Shell({ me }: { me: Me }) {
       </header>
       <RaidLoading title={title} />
       {!me.sptOnline && <Banner tone="bad">{t("Il server SPT è spento o non risponde.", "The SPT server is off or not answering.")}</Banner>}
-      {me.profile?.blocked && view !== "map" && view !== "players" && (
+      {me.profile?.blocked && !["map", "players", "ammo", "needed"].includes(view) && (
         <Banner tone="quiet">
           {me.profile.inRaid
             ? t("Sei in raid: puoi solo guardare finché non torni al menu.", "You are in raid: you can only look until you are back at the menu.")
@@ -182,11 +242,16 @@ function Shell({ me }: { me: Me }) {
             <StashView
               catalog={catalog.items}
               canChange={canChange}
-              onFindInFlea={(tpl) => go("flea", { tpl })}
+              onFindInFlea={(tpl, kind) => go("flea", fleaParams(kind, tpl))}
+              onCompareAmmo={(params) => go("ammo", params)}
               onTrade={(item) => { setTradeItem(item); go("trades"); }}
             />
           ) : view === "trades" ? (
             <TradesView catalog={catalog.items} profileId={me.linkedProfileId} canChange={canChange} first={tradeItem} onComposed={() => setTradeItem(null)} />
+          ) : view === "ammo" ? (
+            <AmmoView catalog={catalog.items} />
+          ) : view === "needed" ? (
+            <NeededView catalog={catalog.items} />
           ) : view === "players" ? (
             <PlayersView profileId={me.linkedProfileId} />
           ) : view === "map" ? (

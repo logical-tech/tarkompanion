@@ -7,7 +7,7 @@ import { getIcon } from "./icons.ts";
 import { readLanguage } from "./language.ts";
 import { confirmLink, getLinkedIds, getLinkedProfile, LinkError, startLink } from "./link.ts";
 import { announce, type SocketData, startLive, websocket } from "./live.ts";
-import { getCatalog, getHideoutPlan, rereadOffers, searchFlea } from "./market.ts";
+import { getAmmo, getCatalog, getHideoutPlan, rereadOffers, searchFlea } from "./market.ts";
 import { findPage } from "./pages.ts";
 import * as trades from "./trades.ts";
 
@@ -63,6 +63,10 @@ const actions: Record<keyof Actions, { market: boolean }> = {
   move: { market: false },
   merge: { market: false },
   split: { market: false },
+  mount: { market: false },
+  load: { market: false },
+  unload: { market: false },
+  unseal: { market: false },
   collect: { market: false },
   power: { market: false },
   craft: { market: false },
@@ -80,6 +84,8 @@ const tradeActions: Record<keyof TradeActions, (profileId: string, body: Record<
   cancel: trades.cancel,
   seen: trades.markSeen,
 };
+
+const isId = (text: string) => /^[0-9a-f]{24}$/.test(text);
 
 /** For what is big and the same for everybody */
 const zipped = (data: unknown) =>
@@ -156,6 +162,16 @@ const server = Bun.serve<SocketData>({
       GET: signedIn(async ({ language }) => zipped(await getCatalog(language))),
     },
 
+    "/api/ammo": {
+      GET: signedIn(async () => zipped(await getAmmo())),
+    },
+
+    "/api/needs": {
+      GET: signedIn(async ({ profileId, language }) =>
+        profileId ? Response.json(await bridge.needs(profileId, language)) : fail(409, "not_linked"),
+      ),
+    },
+
     "/api/hideout/plan": {
       GET: signedIn(async ({ language }) => zipped(await getHideoutPlan(language))),
     },
@@ -179,11 +195,14 @@ const server = Bun.serve<SocketData>({
         const params = new URL(request.url).searchParams;
         const pick = <T extends string>(name: string, allowed: readonly T[], fallback: T) =>
           allowed.find((value) => value === params.get(name)) ?? fallback;
+        const item = (name: string) => (isId(params.get(name) ?? "") ? params.get(name)! : "");
         const page = await searchFlea({
           language,
           text: (params.get("q") ?? "").slice(0, 80),
           category: params.get("category") ?? "",
           tpl: params.get("tpl") ?? "",
+          linked: item("linked"),
+          needed: item("needed"),
           kind: pick<OfferKind | "">("kind", ["trader", "player", "bot"], ""),
           sellerId: params.has("mine") ? (profileId ?? "none") : null,
           sort: pick<FleaSort>("sort", ["price-asc", "price-desc", "ending"], "price-asc"),
@@ -199,6 +218,23 @@ const server = Bun.serve<SocketData>({
         const params = new URL(request.url).searchParams;
         const price = Math.trunc(Number(params.get("price"))) || 0;
         return Response.json(await bridge.quote(profileId, params.get("item") ?? "", price));
+      }),
+    },
+
+    "/api/fits": {
+      GET: signedIn(async ({ request, profileId }) => {
+        const item = new URL(request.url).searchParams.get("item") ?? "";
+        if (!isId(item)) return fail(400, "bad_request");
+        return profileId ? Response.json(await bridge.fits(profileId, item)) : fail(409, "not_linked");
+      }),
+    },
+
+    "/api/options": {
+      GET: signedIn(async ({ request, profileId }) => {
+        const params = new URL(request.url).searchParams;
+        const [item, slot] = [params.get("item") ?? "", params.get("slot") ?? ""];
+        if (!isId(item) || !/^\w{1,40}$/.test(slot)) return fail(400, "bad_request");
+        return profileId ? Response.json(await bridge.options(profileId, item, slot)) : fail(409, "not_linked");
       }),
     },
 

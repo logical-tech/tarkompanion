@@ -50,7 +50,7 @@ export type StashItem = {
   x: number | null;
   y: number | null;
   rotated: boolean;
-  /** Size before rotation, attachments included. Only for items placed in a grid. */
+  /** Size before rotation, attachments included */
   w: number | null;
   h: number | null;
   count: number;
@@ -67,7 +67,15 @@ export type Stash = {
   /** Spendable amount of each currency, by template. What the character carries counts too. */
   money: Record<string, number>;
   items: StashItem[];
+  equipmentId: string;
+  /** What the character wears and carries, with everything in it */
+  worn: StashItem[];
 };
+
+/** A slot an item can go in now. Taken when something has to come out first. */
+export type Fit = { parent: string; slot: string; taken: boolean };
+/** Something owned that is made for a slot, and why it cannot go there now */
+export type MountOption = { id: string; problem: string | null };
 
 export type OfferKind = "trader" | "player" | "bot";
 
@@ -103,10 +111,69 @@ export type CatalogItem = {
   /** Id the picture is filed under: weapons use their default build */
   picture: string;
   grids: { name: string; w: number; h: number }[];
+  /** Built in slots, like soft armour, cannot be changed */
+  slots: { name: string; required: boolean; builtIn: boolean }[];
+  /** Armour class, 0 for what is not armour */
+  armor: number;
+  /** How many rounds a magazine or an ammo pack holds */
+  rounds: number;
+  isPack: boolean;
+  /** Of a weapon that fires, null for everything else */
+  caliber: string | null;
+  /** A case with something unknown in it, which opens only once */
+  isSealed: boolean;
 };
 
 export type Category = { id: string; parent: string | null; name: string };
 export type Catalog = { items: CatalogItem[]; categories: Category[] };
+
+/** What the installed game says about a round */
+export type Round = {
+  id: string;
+  /** As in the game files, see nameOfCaliber */
+  caliber: string;
+  /** Of each pellet */
+  damage: number;
+  pellets: number;
+  penetration: number;
+  /** How much it wears armour, in percent of its penetration */
+  armorDamage: number;
+  fragmentation: number;
+  /** Metres each second */
+  speed: number;
+  /** Changes to the weapon, in percent */
+  recoil: number;
+  accuracy: number;
+  lightBleed: number;
+  heavyBleed: number;
+  tracer: boolean;
+  /** Its harm is in the blast, so the other numbers say little */
+  explosive: boolean;
+};
+/** A typical armour of a class: the median of those in the game */
+export type Plate = { class: number; isPlate: boolean; durability: number; destructibility: number; blunt: number };
+export type AmmoTable = { rounds: Round[]; plates: Plate[] };
+
+/** Something a player has to put together now. Have is already shared out, so nothing counts for two needs. */
+export type ItemNeed = {
+  id: string;
+  kind: "quest" | "hideout";
+  /** Name of the quest or of the area */
+  source: string;
+  action: "handover" | "leave" | "find" | "upgrade";
+  /** Any of these will do */
+  tpls: string[];
+  count: number;
+  have: number;
+  fir: boolean;
+  /** Of the area, once it is built */
+  level: number | null;
+  trader: string | null;
+  /** The area waits for something else first */
+  locked: boolean;
+  /** Exists only for its quest: nobody sells it */
+  questItem: boolean;
+};
 
 export type FleaSort = "price-asc" | "price-desc" | "ending";
 export type FleaPage = { offers: Offer[]; total: number; page: number; pageSize: number };
@@ -124,6 +191,12 @@ export type Actions = {
   move: { itemId: string; parentId: string; slot?: string; x?: number; y?: number; rotated: boolean };
   merge: { itemId: string; withId: string };
   split: { itemId: string; count: number };
+  /** Put an item in a slot of the character or of another item. What is replaced goes to the stash. */
+  mount: { itemId: string; parentId: string; slot: string; replace: boolean };
+  /** Loose rounds into a magazine, and all of them out again */
+  load: { itemId: string; intoId: string };
+  unload: { itemId: string };
+  unseal: { itemId: string };
   /** Take the items of a message, or of all of them. What does not fit stays there. */
   collect: { messageId: string | null };
   power: { on: boolean };
@@ -286,10 +359,15 @@ export type RaidPosition = {
   progress: number | null;
   /** Missing when their game has an older mod */
   exits?: RaidExit[] | null;
+  /** Missing for the same reason */
+  crowd?: RaidGroup[] | null;
 };
 
 /** Not ready when it asks for something first, or has to be switched on */
 export type RaidExit = { name: string; x: number; y: number; z: number; ready: boolean };
+
+/** Who is in the raid: how many are alive, and how many there have been. Role is "human", "pmc" or the one the game gives to a bot. */
+export type RaidGroup = { role: string; alive: number; seen: number };
 
 /** The part of the world a picture covers. North is at the top. */
 export type RaidMap = {

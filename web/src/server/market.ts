@@ -1,4 +1,4 @@
-import type { Catalog, FleaPage, FleaSort, HideoutPlan, Language, Offer, OfferKind } from "../shared/types.ts";
+import type { AmmoTable, Catalog, FleaPage, FleaSort, HideoutPlan, Language, Offer, OfferKind } from "../shared/types.ts";
 import { bridge } from "./bridge.ts";
 
 const PAGE_SIZE = 50;
@@ -6,15 +6,17 @@ const MAX_AGE = 15_000;
 
 const catalogs = new Map<Language, Promise<Catalog>>();
 const plans = new Map<Language, Promise<HideoutPlan>>();
+const links = new Map<string, Promise<string[]>>();
+const ammo = new Map<"ammo", Promise<AmmoTable>>();
 
-function readOnce<T>(kept: Map<Language, Promise<T>>, language: Language, read: (language: Language) => Promise<T>) {
-  let reading = kept.get(language);
+function readOnce<K, T>(kept: Map<K, Promise<T>>, key: K, read: (key: K) => Promise<T>) {
+  let reading = kept.get(key);
   if (!reading) {
-    reading = read(language).catch((error) => {
-      kept.delete(language);
+    reading = read(key).catch((error) => {
+      kept.delete(key);
       throw error;
     });
-    kept.set(language, reading);
+    kept.set(key, reading);
   }
   return reading;
 }
@@ -25,9 +27,13 @@ export const getCatalog = (language: Language) => readOnce(catalogs, language, b
 /** Kept like the items, for the same reason */
 export const getHideoutPlan = (language: Language) => readOnce(plans, language, bridge.hideoutPlan);
 
+export const getAmmo = () => readOnce(ammo, "ammo", bridge.ammo);
+
 export function forgetCatalog() {
+  ammo.clear();
   catalogs.clear();
   plans.clear();
+  links.clear();
 }
 
 let offers: Offer[] = [];
@@ -70,12 +76,17 @@ export type FleaQuery = {
   sort: FleaSort;
   page: number;
   tpl: string;
+  /** Only what goes on or in this item, or what it goes on */
+  linked: string;
+  /** Only offers that ask for this item in return */
+  needed: string;
 };
 
 /** Templates the search asks for, or null when it asks for all of them */
-async function findTemplates({ language, text, category, tpl }: FleaQuery) {
+async function findTemplates({ language, text, category, tpl, linked }: FleaQuery) {
   if (tpl) return new Set([tpl]);
-  if (!text && !category) return null;
+  const related = linked ? new Set(await readOnce(links, linked, bridge.linked)) : null;
+  if (!text && !category) return related;
 
   const { items, categories } = await getCatalog(language);
   const wanted = new Set([category]);
@@ -87,6 +98,7 @@ async function findTemplates({ language, text, category, tpl }: FleaQuery) {
 
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const found = items.filter((item) => {
+    if (related && !related.has(item.id)) return false;
     if (category && !(item.category && wanted.has(item.category))) return false;
     const name = `${item.name} ${item.shortName}`.toLowerCase();
     return words.every((word) => name.includes(word));
@@ -109,6 +121,7 @@ export async function searchFlea(query: FleaQuery): Promise<FleaPage> {
     .filter(
       (offer) =>
         (!templates || templates.has(offer.tpl)) &&
+        (!query.needed || offer.cost.some((cost) => cost.tpl === query.needed)) &&
         (!query.kind || offer.kind === query.kind) &&
         (!query.sellerId || offer.sellerId === query.sellerId) &&
         (offer.kind === "trader" || offer.endTime > now),

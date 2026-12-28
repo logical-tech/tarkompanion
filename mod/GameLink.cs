@@ -13,8 +13,8 @@ using SPTarkov.Server.Core.Servers.Http;
 
 namespace Tarkompanion;
 
-/// <summary>What the game must own after a change. Without Gone the item is there, with this count and place.</summary>
-public record ItemCheck(string Id, bool Gone, double? Count, int? X, int? Y);
+/// <summary>What the game must own after a change. Without Gone the item is there, with this count and place, or in this slot.</summary>
+public record ItemCheck(string Id, bool Gone, double? Count, int? X, int? Y, string? Parent = null, string? Slot = null);
 
 /// <summary>
 ///     What the game has to do by itself after a change of the hideout, since the answer to an event does not say it: power,

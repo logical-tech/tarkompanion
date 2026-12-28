@@ -24,7 +24,7 @@ public sealed class HeldOutput
     private readonly ProfileChange _earlier;
     private readonly Dictionary<MongoId, ItemState> _before;
 
-    private sealed record ItemState(string? Parent, string? Slot, string Location, string Upd);
+    private sealed record ItemState(string? Parent, string? Slot, string Location, string Upd, bool IsPlaced);
 
     public HeldOutput(
         MongoId profileId,
@@ -54,7 +54,8 @@ public sealed class HeldOutput
             item.ParentId,
             item.SlotId,
             _jsonUtil.Serialize(item.Location) ?? "",
-            _jsonUtil.Serialize(item.Upd) ?? ""
+            _jsonUtil.Serialize(item.Upd) ?? "",
+            item.Location?.Value is ItemLocation
         );
     }
 
@@ -76,6 +77,20 @@ public sealed class HeldOutput
             .Select(entry => entry.Key)
             .ToHashSet();
         var gone = _before.Keys.Where(id => !states.ContainsKey(id)).ToHashSet();
+
+        // A part that changed comes back with the whole weapon or armour, so the game builds it again and knows its size
+        var equipment = _pmc.Inventory!.Equipment?.ToString();
+        var touched = states.Where(entry => !_before.TryGetValue(entry.Key, out var old) || old != entry.Value).Select(entry => entry.Key).ToList();
+        foreach (var id in touched.Concat(gone))
+        {
+            foreach (var table in new[] { _before, states })
+            {
+                if (FindWhole(id, table) is { } whole && _before.ContainsKey(whole) && states.ContainsKey(whole))
+                {
+                    moved.Add(whole);
+                }
+            }
+        }
 
         // Moved items come back whole, with everything in them. Of the rest only what is new
         List<Item> back = [];
@@ -120,10 +135,47 @@ public sealed class HeldOutput
                 .Select(item =>
                 {
                     var place = item.Location?.Value as ItemLocation;
-                    return new ItemCheck(item.Id.ToString(), false, item.GetItemStackSize(), place?.X, place?.Y);
+                    var isMounted = item.Location?.Value is null && item.ParentId is not null;
+                    return new ItemCheck(
+                        item.Id.ToString(),
+                        false,
+                        item.GetItemStackSize(),
+                        place?.X,
+                        place?.Y,
+                        isMounted ? item.ParentId : null,
+                        isMounted ? item.SlotId : null
+                    );
                 }),
         ];
         _gameLink.SetRest(_profileId, _cloner.Clone(back)!, checks);
+
+        // Null for what is not mounted on anything the player carries or stores
+        MongoId? FindWhole(MongoId id, Dictionary<MongoId, ItemState> table)
+        {
+            for (var depth = 0; depth < 64 && table.TryGetValue(id, out var state); depth++)
+            {
+                if (state.Slot == "Pockets")
+                {
+                    // Part of the character: the game cannot take them away
+                    return null;
+                }
+
+                if (state.IsPlaced || (state.Parent is not null && state.Parent == equipment))
+                {
+                    // An item lying in a grid that is itself what changed needs nothing more
+                    return depth > 0 ? id : (MongoId?)null;
+                }
+
+                if (state.Parent is null || !MongoId.IsValidMongoId(state.Parent))
+                {
+                    return null;
+                }
+
+                id = new MongoId(state.Parent);
+            }
+
+            return null;
+        }
 
         int GetDepth(Item item)
         {

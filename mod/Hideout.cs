@@ -340,6 +340,32 @@ public class HideoutDesk(
         };
     }
 
+    /// <summary>All the items the next levels ask for. Works under way have already taken theirs.</summary>
+    public List<AreaNeed> GetItemNeeds(PmcData pmc)
+    {
+        List<AreaNeed> found = [];
+        var stock = GetStock(pmc);
+        foreach (var area in pmc.Hideout?.Areas ?? [])
+        {
+            var level = (area.Level ?? 0) + 1;
+            if (
+                area.Constructing == true
+                || _special.Contains(area.Type)
+                || GetTemplate(area.Type) is not { IsEnabled: true } template
+                || GetStage(template, level) is not { AutoUpgrade: false } stage
+            )
+            {
+                continue;
+            }
+
+            var needs = GetUpgradeNeeds(pmc, template, stage, stock);
+            var isLocked = needs.Any(need => need.Item is null && need.Have < need.Count);
+            found.AddRange(needs.Select(need => need.Item).OfType<Need>().Select(need => new AreaNeed(need.Tpl, need.Count, need.FoundInRaid, (int)area.Type, level, isLocked)));
+        }
+
+        return found;
+    }
+
     private sealed record UpgradeNeed(string Kind, string Id, int Count, int Have, Need? Item);
 
     private List<UpgradeNeed> GetUpgradeNeeds(PmcData pmc, HideoutArea template, Stage stage, ILookup<MongoId, Item> stock)
@@ -510,7 +536,7 @@ public class HideoutDesk(
         return found.ToLookup(item => item.Template);
     }
 
-    private bool IsWhole(Item item)
+    internal bool IsWhole(Item item)
     {
         var properties = itemHelper.GetItem(item.Template).Value?.Properties;
         return item.Upd switch
