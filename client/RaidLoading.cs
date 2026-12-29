@@ -110,7 +110,8 @@ internal partial class RaidLoading
         while (_opened == opened)
         {
             var elapsed = (DateTime.UtcNow - opened).TotalSeconds;
-            var game = Singleton<AbstractGame>.Instantiated ? Singleton<AbstractGame>.Instance?.TryCast<LocalGame>() : null;
+            // Not a LocalGame: with Fika it is another kind
+            var game = Singleton<AbstractGame>.Instantiated ? Singleton<AbstractGame>.Instance?.TryCast<BaseLocalGame<EftGamePlayerOwner>>() : null;
             Report report;
             if (game != null && game.Status == GameStatus.Started)
             {

@@ -14,7 +14,8 @@ internal class RaidCrowd
     private readonly Dictionary<string, string> _seen = [];
     private object? _raid;
 
-    public List<RaidGroup> Read(GameWorld world)
+    /// <param name="people">The players of the server. Empty when its mod is too old to tell.</param>
+    public List<RaidGroup> Read(GameWorld world, HashSet<string> people)
     {
         // A new raid on the same map is another world
         if (_raid is not nint pointer || pointer != world.Pointer)
@@ -34,7 +35,7 @@ internal class RaidCrowd
             }
 
             alive.Add(id);
-            _seen[id] = GetRole(player);
+            _seen[id] = GetRole(player, people.Count > 0 ? people.Contains(id) : !player.IsAI);
         }
 
         return _seen
@@ -43,9 +44,10 @@ internal class RaidCrowd
             .ToList();
     }
 
-    private static string GetRole(Player player)
+    private static string GetRole(Player player, bool isPerson)
     {
-        if (!player.IsAI)
+        // Who joins a friend with Fika sees bots that do not say they are
+        if (isPerson)
         {
             return "human";
         }

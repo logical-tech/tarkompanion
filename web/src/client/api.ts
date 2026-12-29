@@ -21,6 +21,7 @@ import type {
   Me,
   Quote,
   PlayerStats,
+  QuestObjective,
   Raid,
   Stash,
   Fit,
@@ -103,6 +104,7 @@ const messages: Record<string, string> = {
   not_running: t("Questa produzione non c'è più.", "This craft is gone."),
   not_ready: t("Non è ancora pronta.", "It is not ready yet."),
   no_slot: t("Non ci sono posti liberi.", "There are no free slots."),
+  not_in_raid: t("Non sei più in raid.", "You are no longer in raid."),
   refused: t("SPT ha rifiutato l'operazione. Non è cambiato niente.", "SPT refused the operation. Nothing has changed."),
 };
 
@@ -222,6 +224,10 @@ export const useRaid = () =>
     staleTime: 0,
     refetchInterval: (query) => (query.state.data?.position ? 250 : 3000),
   });
+/** The game looks at them every three seconds */
+export const useRaidQuests = () =>
+  useQuery({ queryKey: ["raidQuests"], queryFn: () => call<QuestObjective[]>("/api/raid/quests"), staleTime: 0, refetchInterval: 3000 });
+export const useFlare = () => useMutation({ mutationFn: (point: { x: number; z: number; floor: number }) => call<{ ok: true }>("/api/raid/flare", point) });
 /** Kept up to date by the server, see useLive */
 export const useLoading = () => useQuery({ queryKey: ["loading"], queryFn: () => call<Loading | null>("/api/loading"), staleTime: Infinity });
 export const useTrades = () => useQuery({ queryKey: ["trades"], queryFn: () => call<TradePage>("/api/trades") });

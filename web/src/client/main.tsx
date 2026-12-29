@@ -1,10 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { type FocusEvent, type ReactNode, StrictMode, useEffect, useRef, useState } from "react";
+import { type ReactNode, StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Me, StashItem } from "../shared/types.ts";
 import { LinkProfile, SignIn } from "./Access.tsx";
 import { authClient, explain, queryClient, useCatalog, useHideout, useLive, useMail, useMe, useStash, useTrades } from "./api.ts";
 import { AmmoView } from "./AmmoView.tsx";
+import { useDropdown } from "./dropdown.ts";
 import { fleaParams, FleaView } from "./FleaView.tsx";
 import { HideoutView } from "./HideoutView.tsx";
 import { type Drawing, Glyph } from "./icons.tsx";
@@ -41,31 +42,6 @@ function describeGame(me: Me) {
   return me.profile.playing ? t("Gioco aperto", "Game open") : t("Gioco chiuso", "Game closed");
 }
 
-/** Opens next to its button, closes with Esc, with a click elsewhere or when the focus goes away */
-function useDropdown() {
-  const [isOpen, setIsOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onDown = (event: PointerEvent) => !box.current?.contains(event.target as Node) && setIsOpen(false);
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setIsOpen(false);
-      button.current?.focus();
-    };
-    addEventListener("pointerdown", onDown);
-    addEventListener("keydown", onKey);
-    return () => {
-      removeEventListener("pointerdown", onDown);
-      removeEventListener("keydown", onKey);
-    };
-  }, [isOpen]);
-
-  const onBlur = (event: FocusEvent) => event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && setIsOpen(false);
-  return { isOpen, setIsOpen, box, button, onBlur };
-}
 
 function Count({ value }: { value: number }) {
   return (

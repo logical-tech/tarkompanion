@@ -1,5 +1,7 @@
 import { memo, useState } from "react";
 import type { RaidExit, RaidMap } from "../shared/types.ts";
+import { colors } from "./MapLayers.tsx";
+import type { QuestSpot } from "./questSpots.ts";
 import { places } from "./places.ts";
 import { t } from "./lang.ts";
 
@@ -50,7 +52,15 @@ export function useWaypoints(name: string) {
 type Area = { left: number; right: number; top: number; bottom: number };
 const outline = "[text-shadow:0_0_3px_#000,0_0_3px_#000,0_0_5px_#000]";
 
-/** Names of the places, exits and own points. Names that would cover each other wait for a closer view. */
+/** What to call a spot in a few words */
+function titleOf({ objectives }: QuestSpot) {
+  const [first] = objectives;
+  const name = first?.quest ?? first?.text ?? t("Storia", "Story");
+  const short = name.length > 28 ? `${name.slice(0, 27).trimEnd()}…` : name;
+  return objectives.length > 1 ? `${short} +${objectives.length - 1}` : short;
+}
+
+/** Names of the places, exits, quests and own points. Names that would cover each other wait for a closer view. */
 export const Marks = memo(function Marks(props: {
   map: RaidMap;
   floor: number;
@@ -60,9 +70,13 @@ export const Marks = memo(function Marks(props: {
   height: number;
   exits: RaidExit[];
   waypoints: Waypoint[];
+  spots: QuestSpot[];
+  /** Key of the one that is being read about */
+  chosenSpot: string | null;
   onWaypoint: (id: string) => void;
+  onSpot: (key: string) => void;
 }) {
-  const { map, floor, level, width, height, exits, waypoints, onWaypoint } = props;
+  const { map, floor, level, width, height, exits, waypoints, spots, chosenSpot, onWaypoint, onSpot } = props;
   const changes = map.changes ?? [];
   const at = (point: { x: number; z: number }) => {
     const spot = place(map, point);
@@ -87,6 +101,12 @@ export const Marks = memo(function Marks(props: {
     return { ...waypoint, spot };
   });
 
+  // Every spot is marked, only its name may have to wait
+  const metre = width / (map.turn % 2 ? map.sizeZ : map.sizeX);
+  const shownSpots = spots.map((spot) => ({ ...spot, spot: at(spot), title: titleOf(spot), isHere: floorOf(map, spot.y) === floor }));
+  for (const { spot } of shownSpots) taken.push({ left: spot.left - 9, right: spot.left + 9, top: spot.top - 9, bottom: spot.top + 9 });
+  const namedSpots = new Set(shownSpots.filter(({ spot, title }) => claim(spot.left + 11, spot.left + 16 + title.length * 7, spot.top - 9, spot.top + 9)).map(({ key }) => key));
+
   const low = changes[floor - 1] ?? -Infinity;
   const high = changes[floor] ?? Infinity;
   const shownPlaces = (places[map.name] ?? [])
@@ -99,6 +119,16 @@ export const Marks = memo(function Marks(props: {
 
   return (
     <>
+      {shownSpots.map(({ key, radius, spot, isHere }) =>
+        radius > 0 ? (
+          <span
+            key={key}
+            aria-hidden
+            className={`enter-fade pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed transition-[opacity,background-color] duration-150 ${isHere ? "" : "opacity-45"}`}
+            style={{ ...spot, width: radius * 2 * metre, height: radius * 2 * metre, borderColor: colors.quests, backgroundColor: `color-mix(in srgb, ${colors.quests}, transparent ${key === chosenSpot ? 70 : 86}%)` }}
+          />
+        ) : null,
+      )}
       {shownPlaces.map(({ name, x, z, spot }) => (
         <span key={`${name}${x}/${z}`} className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-xs font-semibold whitespace-nowrap text-white ${outline}`} style={spot}>
           {name}
@@ -117,6 +147,25 @@ export const Marks = memo(function Marks(props: {
           {name}
           {!ready && <span className="sr-only">{t(" (ha una condizione)", " (has a condition)")}</span>}
         </span>
+      ))}
+      {shownSpots.map(({ key, title, objectives, radius, spot, isHere }) => (
+        <button
+          key={key}
+          type="button"
+          aria-label={radius > 0 ? t(`Quest, area circa: ${title}`, `Quest, rough area: ${title}`) : `Quest: ${title}`}
+          aria-pressed={key === chosenSpot}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => onSpot(key)}
+          className={`enter-fade absolute flex min-h-8 -translate-y-1/2 items-center gap-1 px-1.5 text-[0.8rem] font-semibold whitespace-nowrap ${outline} ${isHere ? "" : "opacity-55"}`}
+          style={{ ...spot, marginLeft: -16, color: colors.quests }}
+        >
+          <svg viewBox="0 0 20 20" className="size-5 shrink-0" aria-hidden>
+            <circle cx="10" cy="10" r="8.500" fill="currentColor" stroke={key === chosenSpot ? "#fff" : "#000"} strokeWidth="1.5" />
+            {/* A box to pick up, a flag to reach */}
+            <path d={objectives.every((objective) => objective.isItem) ? "M6 8l4-2 4 2v4.500l-4 2-4-2z M6 8l4 2 4-2 M10 10v4.500" : "M7.500 15V5.500h6l-1.500 2.500 1.500 2.500h-6"} fill="none" stroke="#1c0f26" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
+          </svg>
+          {(namedSpots.has(key) || key === chosenSpot) && title}
+        </button>
       ))}
       {shownWaypoints.map(({ id, name, floor: own, spot }) => (
         <button

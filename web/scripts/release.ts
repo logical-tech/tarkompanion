@@ -47,6 +47,9 @@ cpSync(join(web, "drizzle"), join(mod, "site/drizzle"), { recursive: true });
 cpSync(join(root, "mod/bin/Release/net10.0/Tarkompanion.dll"), join(mod, "Tarkompanion.dll"));
 cpSync(join(root, "client/bin/Release/net10.0/Tarkompanion.Client.dll"), join(plugin, "Tarkompanion.Client.dll"));
 
+// What helps while developing must stay out, see client/Plugin.cs
+if (readFileSync(join(plugin, "Tarkompanion.Client.dll")).includes("EnableDevTools")) throw new Error("the game mod was built with the developer tools");
+
 // Licences of everything that ends up in the program and in the page
 const licences = [
   "Tarkompanion is under the MIT licence, see LICENSE. It contains the work of others:",

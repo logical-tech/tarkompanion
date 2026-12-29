@@ -71,6 +71,8 @@ public class Bridge(
     HideoutDesk hideout,
     RagfairLinkedItemService linkedItems,
     NeedList needs,
+    RaidQuests raidQuests,
+    Flares flares,
     GlobalTable globalTable
 ) : IHttpListener
 {
@@ -133,6 +135,7 @@ public class Bridge(
                 ),
                 ("GET", ["profiles", var id, "needs"]) when Exists(id) => Retry(() => needs.Read(new MongoId(id), context.Request.Query["lang"])),
                 ("GET", ["profiles", var id, "raid"]) when Exists(id) => GetRaid(new MongoId(id)),
+                ("GET", ["profiles", var id, "raid", "quests"]) when Exists(id) => Retry(() => raidQuests.Read(new MongoId(id), context.Request.Query["lang"])),
                 ("POST", ["profiles", var id, var action]) when Exists(id) => await Act(
                     new MongoId(id),
                     action,
@@ -281,6 +284,7 @@ public class Bridge(
         return action switch
         {
             "mail" => await SendMail(id, await Read<MailRequest>(), cancellationToken),
+            "flare" => flares.Fire(id, await Read<FlareRequest>()),
             "buy" => await actions.Buy(id, await Read<BuyRequest>(), cancellationToken),
             "sell" => await actions.SellToTrader(id, await Read<SellRequest>(), cancellationToken),
             "list" => await actions.ListOnFlea(id, await Read<ListRequest>(), cancellationToken),
@@ -385,7 +389,7 @@ public class Bridge(
     private object GetRaid(MongoId profileId)
     {
         var position = maps.GetPosition(profileId);
-        return new { Position = position, Map = maps.GetMap(position?.Location) };
+        return new { Position = position, Map = maps.GetMap(position?.Location), Flares = position is null ? [] : flares.Read(profileId) };
     }
 
     private object GetStash(MongoId profileId)

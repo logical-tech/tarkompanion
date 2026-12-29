@@ -18,8 +18,9 @@ Istruzioni in italiano: [LEGGIMI.md](LEGGIMI.md) (nel repository).
 - **Hideout**: generator, fuel and filters, crafts, building and upgrading areas.
 - **Leaderboard** with the statistics SPT keeps in the profiles.
 - **Raid loading**: progress and estimated time while the raid loads.
-- **Map**: where you are during a raid, your extracts and your own markers. Nobody else and no loot is marked on it, and nothing is drawn inside the game.
-- **Who is in the raid**: how many players and scavs are alive, and which bosses, goons and cultists have spawned. Only counts, never positions.
+- **Map**: where you are during a raid, the other players of the server who are in it (with Fika), your extracts, the places and items of your open quests, and your own markers. You can hide yourself, the others or the quests, and show the quests as exact points or as rough areas to search. No bots and no other loot are marked on it, and nothing of it is drawn inside the game.
+- **Flares**: press Flare and tap the map, and for 5 seconds a red beam of light rises towards the sky at that point, in your game and in that of every other player in the raid who has the game mod. It is the only thing shown inside the game.
+- **Who is in the raid**: how many players and scavs are alive, and which bosses, goons and cultists have spawned. Only counts, never the positions of bots.
 
 ## Requirements
 
@@ -57,13 +58,11 @@ The site uses plain `http`. Keep it on your home network and do not open it to t
 
 To stop the site from opening with the server, put an empty file named `site.txt` in `SPT_Runtime\user\mods\Tarkompanion`.
 
-For testing, the game mod has an `ExitButton` option, off by default, that adds a button to the ESC menu to end a raid as survived.
-
 ## Network and privacy
 
 - The server mod starts one program, `Tarkompanion.Site.exe`, which is the web site. It closes together with the server.
 - The only internet address contacted is `https://assets.tarkov.dev`, to download the picture of an item the first time it is shown. The request contains the item id and, like any web request, comes from your IP address. Set `downloadPictures` to `false` to turn it off.
-- The game mod talks only to the SPT server you are playing on. In a raid it sends your own position, your extracts, and how many characters of each kind have spawned and are alive, without their positions.
+- The game mod talks only to the SPT server you are playing on. In a raid it sends your own position, that of the other players of the server in the same raid, your extracts, where the objectives of your open quests are, and how many characters of each kind have spawned and are alive, without the positions of bots.
 - No telemetry, no analytics, no update checks.
 - Accounts, passwords (hashed) and settings stay in `site\data` and `site\settings.json`. Do not share the `data` folder.
 
@@ -95,7 +94,7 @@ The archive is written to `release/`. The source is in three folders: `mod/` (se
 
 ## Credits
 
-- The idea of drawing the map from the level itself comes from [Field Tablet](https://github.com/PappySmokePole/FieldTablet) by PappySmokePole. The drawing code here is its own.
+- The idea of drawing the map from the level itself comes from [Field Tablet](https://github.com/PappySmokePole/FieldTablet) by PappySmokePole. So does the idea of finding the quest places by the names of the zones in the level. The code here is its own.
 - Place names from [tarkov.dev](https://github.com/the-hideout/tarkov-dev), MIT, and item pictures from their servers.
 - The site is built with Bun, React, Vite, Tailwind CSS, Drizzle and Better Auth. All licences are in `THIRD-PARTY.txt`.
 

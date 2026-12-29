@@ -19,7 +19,7 @@ namespace Tarkompanion.Client;
 /// </summary>
 [BepInPlugin(Identity.Guid, Identity.User + "-Tarkompanion", Identity.Version)]
 [BepInDependency("com.sptushonka.core")]
-public class Plugin : BasePlugin
+public partial class Plugin : BasePlugin
 {
     internal static ManualLogSource Logger { get; private set; } = null!;
 
@@ -49,21 +49,11 @@ public class Plugin : BasePlugin
             Log.LogWarning($"raid loading not followed: {exception}");
         }
 
-        var testExit = Config.Bind("Test", "ExitButton", false, "Adds a button to the ESC menu that ends the raid as survived. Needs a restart.");
-        if (!testExit.Value)
-        {
-            return;
-        }
-
-        try
-        {
-            TestExit.Enable();
-        }
-        catch (Exception exception)
-        {
-            Log.LogWarning($"no exit button: {exception}");
-        }
+        EnableDevTools();
     }
+
+    /// <summary>Does nothing here: what helps while developing is not in the repository</summary>
+    partial void EnableDevTools();
 
     private async Task Run(CancellationToken stop)
     {

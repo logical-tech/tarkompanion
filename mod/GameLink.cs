@@ -259,7 +259,7 @@ public sealed class GameEventRouter(GameLink link)
 
 /// <summary>Requests of the mod inside the game. Like any other of the game, they say who they are with the session cookie.</summary>
 [Injectable]
-public class GameListener(GameLink link, MapStore maps, LoadingStore loadings, SaveServer saveServer) : IHttpListener
+public class GameListener(GameLink link, MapStore maps, LoadingStore loadings, RaidQuests quests, People people, Flares flares, SaveServer saveServer) : IHttpListener
 {
     public bool CanHandle(HttpContext context)
     {
@@ -295,7 +295,22 @@ public class GameListener(GameLink link, MapStore maps, LoadingStore loadings, S
                         var position = await context.Request.ReadFromJsonAsync<RaidPosition>(cancellationToken);
                         if (maps.SetPosition(sessionId, position))
                         {
-                            answer = new { hasMap = maps.GetMap(position!.Location) is not null };
+                            answer = new
+                            {
+                                hasMap = maps.GetMap(position!.Location) is not null,
+                                people = people.GetNames().Keys,
+                                flares = flares.Read(sessionId),
+                            };
+                        }
+
+                        break;
+                    case "/webfleagame/quests" when IsPost(sessionId, context):
+                        answer = new { targets = quests.GetTargets(sessionId) };
+                        break;
+                    case "/webfleagame/questplaces" when IsPost(sessionId, context):
+                        if (quests.Report(sessionId, await context.Request.ReadFromJsonAsync<QuestReport>(cancellationToken)))
+                        {
+                            answer = new { ok = true };
                         }
 
                         break;
@@ -308,6 +323,7 @@ public class GameListener(GameLink link, MapStore maps, LoadingStore loadings, S
                         break;
                     case "/webfleagame/left" when IsPost(sessionId, context):
                         maps.Leave(sessionId);
+                        quests.Leave(sessionId);
                         answer = new { ok = true };
                         break;
                     case "/webfleagame/map" when IsPost(sessionId, context):

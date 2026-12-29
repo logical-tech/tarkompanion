@@ -12,7 +12,8 @@ namespace Tarkompanion.Client;
 
 /// <summary>
 ///     In a raid, tells the server where this player is four times a second and how many others there are, and draws the map of
-///     the level when the server has none yet. Nothing is shown in the game, and where the others are is never sent.
+///     the level when the server has none yet. Only signals fired from the site are
+///     shown in the game. Of the others it only sends where friends are, never bots.
 /// </summary>
 internal class RaidWatch
 {
@@ -21,9 +22,9 @@ internal class RaidWatch
     private static readonly TimeSpan _retry = TimeSpan.FromSeconds(10);
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
 
-    private record Position(string Location, float X, float Y, float Z, float Heading, bool Drawable, float? Progress, List<RaidExit> Exits, List<RaidGroup> Crowd);
+    private record Position(string Location, float X, float Y, float Z, float Heading, bool Drawable, float? Progress, List<RaidExit> Exits, List<RaidGroup> Crowd, List<RaidMate> Mates);
 
-    private record PositionAnswer(bool HasMap);
+    private record PositionAnswer(bool HasMap, List<string>? People, List<FlareLight>? Flares);
 
     private Task? _drawing;
     private float _progress;
@@ -34,6 +35,10 @@ internal class RaidWatch
     private DateTime _nextExits;
     private readonly RaidCrowd _counter = new();
     private List<RaidGroup> _crowd = [];
+    /// <summary>The players of this server, who may be in the raid. Unknown until its first answer.</summary>
+    private HashSet<string>? _people;
+    private QuestFinder? _quests;
+    private Flares? _flares;
 
     public async Task Run(CancellationToken stop)
     {
@@ -48,6 +53,8 @@ internal class RaidWatch
                     if (_location is not null)
                     {
                         _location = null;
+                        _quests = null;
+                        _flares = null;
                         using var left = await Send("/webfleagame/left", null, stop);
                     }
 
@@ -61,6 +68,9 @@ internal class RaidWatch
                     _raidStart = DateTime.UtcNow;
                     _nextTry = DateTime.UtcNow;
                     _nextExits = DateTime.UtcNow;
+                    // Scavs have no quests
+                    _quests = player.Side == EPlayerSide.Savage ? null : new QuestFinder(location);
+                    _flares = new Flares();
                 }
 
                 if (DateTime.UtcNow >= _nextExits)
@@ -68,7 +78,7 @@ internal class RaidWatch
                     // They change rarely: a car leaves, a switch is pulled
                     _nextExits = DateTime.UtcNow + _exitPace;
                     _exits = ReadExits(world, player);
-                    _crowd = ReadCrowd(world);
+                    _crowd = _people is null ? [] : ReadCrowd(world, _people);
                 }
 
                 var place = player.Position;
@@ -82,7 +92,8 @@ internal class RaidWatch
                     drawable,
                     _drawing is { IsCompleted: false } ? _progress : null,
                     _exits,
-                    _crowd
+                    _crowd,
+                    _people is null ? [] : ReadMates(world, player, _people)
                 );
                 using var response = await Send("/webfleagame/position", JsonContent.Create(body, options: _json), stop);
                 if (response.StatusCode == HttpStatusCode.NotFound)
@@ -95,11 +106,28 @@ internal class RaidWatch
                 response.EnsureSuccessStatusCode();
                 failures = 0;
                 var answer = JsonSerializer.Deserialize<PositionAnswer>(await response.Content.ReadAsStringAsync(stop), _json);
+                if (_people is null)
+                {
+                    // Count them at once, now that it is known who is who
+                    _nextExits = DateTime.UtcNow;
+                }
+
+                _people = [.. answer?.People ?? []];
                 if (answer is { HasMap: false } && drawable && _drawing is null or { IsCompleted: true } && DateTime.UtcNow >= _nextTry)
                 {
                     _nextTry = DateTime.UtcNow + _retry;
                     _progress = 0;
                     _drawing = Draw(world, location, stop);
+                }
+
+                // The raid may have ended while the server was answering
+                if (GetRaid() is var (now, me) && now.LocationId == location)
+                {
+                    _flares?.Show(now, answer?.Flares ?? [], stop);
+                    if (_quests is not null)
+                    {
+                        await _quests.Look(now, me, stop);
+                    }
                 }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
@@ -140,11 +168,11 @@ internal class RaidWatch
 
     private bool _crowdFailed;
 
-    private List<RaidGroup> ReadCrowd(GameWorld world)
+    private List<RaidGroup> ReadCrowd(GameWorld world, HashSet<string> people)
     {
         try
         {
-            return _counter.Read(world);
+            return _counter.Read(world, people);
         }
         catch (Exception exception)
         {
@@ -152,6 +180,26 @@ internal class RaidWatch
             {
                 _crowdFailed = true;
                 Plugin.Logger.LogWarning($"players not counted: {exception}");
+            }
+
+            return [];
+        }
+    }
+
+    private bool _matesFailed;
+
+    private List<RaidMate> ReadMates(GameWorld world, Player player, HashSet<string> people)
+    {
+        try
+        {
+            return RaidMates.Read(world, player, people);
+        }
+        catch (Exception exception)
+        {
+            if (!_matesFailed)
+            {
+                _matesFailed = true;
+                Plugin.Logger.LogWarning($"friends not read: {exception}");
             }
 
             return [];
@@ -220,7 +268,7 @@ internal class RaidWatch
         }
     }
 
-    private static async Task<HttpResponseMessage> Send(string path, HttpContent? content, CancellationToken stop)
+    internal static async Task<HttpResponseMessage> Send(string path, HttpContent? content, CancellationToken stop)
     {
         var client = RequestHandler.HttpClient;
         using var request = client.CreateNewHttpRequest(HttpMethod.Post, path);

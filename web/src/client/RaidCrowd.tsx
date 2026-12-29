@@ -99,7 +99,7 @@ function Threat({ title, members }: { title?: string; members: Tally[] }) {
   );
 }
 
-/** Who else is in the raid. Where they are is never told, not even to this page. */
+/** Who else is in the raid. Where the bots are is never told, not even to this page. */
 export function RaidCrowd({ crowd }: { crowd: RaidGroup[] | null | undefined }) {
   if (!crowd?.length)
     return <p className="border border-line bg-panel p-3 text-sm text-pretty text-muted">{t("Per sapere chi c'è in raid serve la versione nuova di Tarkompanion anche nel tuo Tarkov.", "To know who is in the raid, your Tarkov needs the new version of Tarkompanion too.")}</p>;

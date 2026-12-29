@@ -1,0 +1,12 @@
+node_modules/
+.bun-cache/
+dist/
+dist-entry/
+data/
+bin/
+obj/
+release/
+client/Dev/
+bridge.key
+*.sqlite*
+auth.secret

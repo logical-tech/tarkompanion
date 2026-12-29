@@ -17,7 +17,8 @@ public record RaidPosition(
     bool Drawable,
     double? Progress,
     List<RaidExit>? Exits = null,
-    List<RaidGroup>? Crowd = null
+    List<RaidGroup>? Crowd = null,
+    List<RaidMate>? Mates = null
 );
 
 /// <summary>An exit the player can use, with its name in the language of their game</summary>
@@ -25,6 +26,9 @@ public record RaidExit(string Name, double X, double Y, double Z, bool Ready);
 
 /// <summary>How many of a kind are alive in the raid, and how many there have been so far</summary>
 public record RaidGroup(string Role, int Alive, int Seen);
+
+/// <summary>A friend in the same raid. The name is put by the server.</summary>
+public record RaidMate(string Id, double X, double Y, double Z, double Heading, string? Name = null);
 
 /// <summary>
 ///     The world area a map covers. North is at the top: Turn counts the quarter turns from the world axes to there.
@@ -47,7 +51,7 @@ public record MapInfo(
 
 /// <summary>Maps drawn by the games, kept as files next to the mod, and the last position of each player</summary>
 [Injectable(InjectionType.Singleton)]
-public partial class MapStore
+public partial class MapStore(People people)
 {
     /// <summary>Of the drawing. Older maps are drawn again.</summary>
     private const int Version = 5;
@@ -91,6 +95,10 @@ public partial class MapStore
             || !new[] { position.X, position.Y, position.Z, position.Heading, position.Progress ?? 0 }.All(double.IsFinite)
             || position.Exits is { Count: > 100 }
             || position.Exits?.All(exit => exit is { Name.Length: > 0 and <= 100 }) == false
+            || position.Mates is { Count: > 100 }
+            || position.Mates?.All(mate =>
+                mate is { Id.Length: > 0 and <= 60 } && double.IsFinite(mate.X) && double.IsFinite(mate.Y) && double.IsFinite(mate.Z) && double.IsFinite(mate.Heading)
+            ) == false
             || position.Crowd is { Count: > 200 }
             || position.Crowd?.All(group => group is { Role.Length: > 0 and <= 60, Alive: >= 0, Seen: >= 0 and < 10_000 }) == false
         )
@@ -98,7 +106,7 @@ public partial class MapStore
             return false;
         }
 
-        _positions[profileId] = (position, DateTime.UtcNow);
+        _positions[profileId] = (position with { Mates = position.Mates is null ? null : people.Recognize(profileId, position.Mates) }, DateTime.UtcNow);
         return true;
     }
 
@@ -110,6 +118,12 @@ public partial class MapStore
     public RaidPosition? GetPosition(MongoId profileId)
     {
         return _positions.TryGetValue(profileId, out var last) && DateTime.UtcNow - last.Time < _fresh ? last.Position : null;
+    }
+
+    /// <summary>Of everybody who is in a raid now</summary>
+    public List<(MongoId ProfileId, RaidPosition Position)> GetPositions()
+    {
+        return _positions.Where(entry => DateTime.UtcNow - entry.Value.Time < _fresh).Select(entry => (entry.Key, entry.Value.Position)).ToList();
     }
 
     public MapInfo? GetMap(string? location)

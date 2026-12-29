@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { ActionResult, AmmoTable, Catalog, GameProfile, Fit, HideoutPlan, ItemNeed, Language, Loading, Mail, MountOption, Offer, PlayerStats, Quote, Raid, Stash } from "../shared/types.ts";
+import type { ActionResult, AmmoTable, Catalog, GameProfile, Fit, HideoutPlan, ItemNeed, Language, Loading, Mail, MountOption, Offer, PlayerStats, QuestObjective, Quote, Raid, Stash } from "../shared/types.ts";
 import { config } from "./config.ts";
 
 export class SptOfflineError extends Error {}
@@ -73,6 +73,7 @@ export const bridge = {
   ammo: async () => JSON.parse(await request("ammo")) as AmmoTable,
   needs: async (profileId: string, language: Language) => JSON.parse(await request(`profiles/${profileId}/needs?lang=${language}`)) as ItemNeed[],
   raid: async (profileId: string) => JSON.parse(await request(`profiles/${profileId}/raid`)) as Raid,
+  raidQuests: async (profileId: string, language: Language) => JSON.parse(await request(`profiles/${profileId}/raid/quests?lang=${language}`)) as QuestObjective[],
   /** Answers when something is newer than the version given, or after a while */
   loadings: async (after: number) =>
     JSON.parse(await request(`loadings?after=${after}`)) as { version: number; loadings: Record<string, Loading> },
@@ -87,6 +88,7 @@ export const bridge = {
     JSON.parse(await request(`profiles/${profileId}/items/${encodeURIComponent(itemId)}/slots/${encodeURIComponent(slot)}`)) as MountOption[],
   act: async (profileId: string, action: string, body: unknown) =>
     JSON.parse(await request(`profiles/${profileId}/${action}`, { method: "POST", body: JSON.stringify(body) })) as ActionResult,
+  flare: (profileId: string, body: unknown) => request(`profiles/${profileId}/flare`, { method: "POST", body: JSON.stringify(body) }),
   mail: (profileId: string, message: string) =>
     request(`profiles/${profileId}/mail`, { method: "POST", body: JSON.stringify({ message }) }),
 };

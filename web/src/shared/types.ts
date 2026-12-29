@@ -361,6 +361,20 @@ export type RaidPosition = {
   exits?: RaidExit[] | null;
   /** Missing for the same reason */
   crowd?: RaidGroup[] | null;
+  /** The people in the same raid, never bots. Missing for the same reason. */
+  mates?: RaidMate[] | null;
+};
+
+export type RaidMate = { id: string; name: string; x: number; y: number; z: number; heading: number };
+
+/** Something still to do for a quest, and where in this raid. The steps of the story have no quest name, and some no text. */
+export type QuestObjective = {
+  id: string;
+  quest: string | null;
+  text: string | null;
+  /** A quest item to pick up, otherwise a place to reach */
+  isItem: boolean;
+  points: { x: number; y: number; z: number }[];
 };
 
 /** Not ready when it asks for something first, or has to be switched on */
@@ -386,7 +400,9 @@ export type RaidMap = {
   /** When it was drawn, to tell a new picture from an old one */
   savedAt: number;
 };
-export type Raid = { position: RaidPosition | null; map: RaidMap | null };
+/** A signal that shines in the game of everybody in the raid. Left is in seconds. */
+export type RaidFlare = { id: string; name: string; x: number; z: number; floor: number; left: number };
+export type Raid = { position: RaidPosition | null; map: RaidMap | null; flares: RaidFlare[] };
 
 /** The game getting ready for a raid. Times are in seconds. */
 export type Loading = {

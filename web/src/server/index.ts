@@ -267,6 +267,22 @@ const server = Bun.serve<SocketData>({
       ),
     },
 
+    "/api/raid/quests": {
+      GET: signedIn(async ({ profileId, language }) =>
+        profileId ? Response.json(await bridge.raidQuests(profileId, language)) : fail(409, "not_linked"),
+      ),
+    },
+
+    "/api/raid/flare": {
+      POST: signedIn(async ({ request, profileId }) => {
+        if (!profileId) return fail(409, "not_linked");
+        const { x, z, floor } = await readBody(request);
+        if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isInteger(floor)) return fail(400, "bad_request");
+        await bridge.flare(profileId, { x, z, floor });
+        return Response.json({ ok: true });
+      }),
+    },
+
     "/api/loading": {
       GET: signedIn(async ({ profileId }) =>
         profileId ? Response.json((await bridge.loadings(-1)).loadings[profileId] ?? null) : fail(409, "not_linked"),

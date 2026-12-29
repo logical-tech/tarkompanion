@@ -78,17 +78,20 @@ Dalla pagina Rifugio si accende e spegne il generatore, si avviano e ritirano le
 
 ## Mappa
 
-La pagina Mappa mostra dove sei durante la raid, solo sul sito: nel gioco non compare niente. Serve la mod `client/`.
+La pagina Mappa mostra dove sei durante la raid, solo sul sito: nel gioco compaiono solo i flare. Serve la mod `client/`.
 
 - La prima volta che qualcuno gioca una zona, il suo gioco disegna la mappa e la manda al server. Da lì in poi è pronta per tutti.
 - Le mappe sono in `user\mods\Tarkompanion\maps`. Per ridisegnarne una, a server spento cancella i suoi due file (`.png` e `.json`).
 - Factory e The Lab hanno una mappa per piano, e Ground Zero ha anche i sotterranei: il sito segue il tuo piano, oppure ne scegli un altro. Le altezze sono in `client/Map/IndoorLevel.cs` e `client/Map/Basement.cs`. Le altre mappe all'aperto mostrano solo la vista dall'alto. Manca solo Icebreaker. Se cambi il disegno, alza `Version` in `LevelMap.cs` e in `mod/Maps.cs`: le mappe vecchie vengono rifatte.
-- Per provare in fretta: con `ExitButton = true` in `BepInEx/config/com.simo.tarkompanion.cfg` il menu ESC ha il pulsante ESCI SALVO, che chiude la raid da sopravvissuto. Di base è spento.
-- Accanto alla mappa c'è chi è nel raid: giocatori vivi (tu, gli amici, i PMC simulati), Scav, e quali boss, goon, cultisti e altri sono comparsi o sono stati eliminati. Sono solo conteggi, mai posizioni. Serve la mod `client/` 0.12.0.
-- Di posizioni la mod manda solo quella del proprio giocatore e le sue uscite: verdi se pronte, arancioni se hanno una condizione. Quelle segrete non compaiono.
+- Accanto alla mappa c'è chi è nel raid: giocatori vivi (tu, gli amici, i PMC simulati), Scav, e quali boss, goon, cultisti e altri sono comparsi o sono stati eliminati. Sono solo conteggi: le posizioni dei bot non partono mai dal gioco. Serve la mod `client/` 0.12.0.
+- Le uscite sono verdi se pronte, arancioni se hanno una condizione. Quelle segrete non compaiono.
+- Con Fika si vedono anche gli altri giocatori del server nella stessa raid, col nome. Chi è una persona lo dice il server al gioco, con l'elenco dei profili (`mod/People.cs`): il sito e la mod non usano niente di Fika, quindi funzionano anche senza. L'host headless non compare. Si vedono tutti, anche se giocate uno contro l'altro. Serve la mod `client/` 0.13.0.
+- Gli obiettivi delle quest avviate compaiono dove il gioco ha messo la zona o l'oggetto in quella raid, e spariscono quando sono fatti (`mod/RaidQuests.cs` e `client/QuestFinder.cs`). Toccandone uno leggi cosa chiede. Uno Scav non ne ha. Serve la mod `client/` 0.13.0.
+- Con il pulsante Flare acceso, ogni tocco sulla mappa alza lì per 5 secondi un raggio rosso verso il cielo, nel gioco di tutti quelli che sono nella stessa raid, avversari compresi. Trascinare muove ancora la mappa. Ognuno ha un flare alla volta: il nuovo spegne il vecchio. Il server lo passa ai giochi (`mod/Flares.cs`) e ognuno lo disegna da sé (`client/Flares.cs`), senza usare Fika. Parte dalla cosa più alta in quel punto, quindi anche da un tetto; nelle mappe a piani, dal pavimento del piano scelto. Attraverso i muri si vede appena. Serve la mod `client/` 0.13.0.
+- Il pulsante Mostra accende e spegne la tua posizione, gli altri giocatori e gli obiettivi, e sceglie tra punto preciso e area circa: un cerchio di 45 metri di raggio (14 al chiuso) con il posto dentro, ma non al centro. Le scelte restano nel browser. Senza la tua posizione la mappa resta ferma, per non far capire dove sei.
 - I nomi delle zone sono in `web/src/client/places.ts` e vengono da [tarkov.dev](https://github.com/the-hideout/tarkov-dev), licenza MIT. Per The Labyrinth, Icebreaker e Terminal non ce ne sono.
 - I punti segnati a mano restano nel browser dove li hai messi.
-- L'idea di disegnare la mappa partendo dal livello stesso viene da [Field Tablet](https://github.com/PappySmokePole/FieldTablet) di PappySmokePole. Il codice che disegna qui è nostro.
+- L'idea di disegnare la mappa partendo dal livello stesso viene da [Field Tablet](https://github.com/PappySmokePole/FieldTablet) di PappySmokePole. Anche l'idea di trovare i posti delle quest dai nomi delle zone è sua. Il codice qui è nostro.
 
 ## La mod nel gioco
 
