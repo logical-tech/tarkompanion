@@ -6,27 +6,29 @@ What to put in the form of <https://sp-mod.com/>. This file stays in the reposit
 | --- | --- |
 | Name | Tarkompanion |
 | GUID | `com.simo.tarkompanion` (from `Identity.cs`) |
-| Version | `0.13.0` |
+| Version | `0.24.0` |
 | SPT version | `~5.0.1` |
 | Licence | MIT |
 | Source code | link to the public repository |
-| Download | direct link to `Tarkompanion-0.13.0.zip` in the GitHub release |
+| Download | direct link to `Tarkompanion-0.24.0.zip` in the GitHub release |
 | VirusTotal | link to the scan of that same zip |
 | Dependencies | none |
 
 ## Short description
 
-Your SPT server in the browser, on PC and phone: stash, gear, flea, needed items, ammo, trades with friends, mail, hideout, leaderboard and a live raid map. In English and Italian.
+Your SPT server in the browser, on PC and phone: stash, gear, flea, quests, best weapon builds, ammo, trades with friends, mail, hideout and a live raid map. In English and Italian.
 
 ## Description
 
 The page can use the whole text of `README.md`: it has the installation steps, the settings, the network disclosure, the uninstall steps and the credits that the guidelines ask for.
 
-## Version notes, 0.13.0
+## Pictures
 
-- Map: the other players of the server (with Fika), the objectives of your open quests, and switches to show or hide each of them.
-- Flares: tap the map to raise a beam of light that the whole raid sees for 5 seconds.
-- Raid loading now notices the start of a raid with Fika.
+They are in `docs/` and the page uses them from `https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/<name>.png`. Take them on a clean test server with invented characters: no emails, player names, addresses or codes.
+
+## Version notes, 0.24.0
+
+The version on the Forge before this one is 0.13.0, so the notes cover everything from 0.14.0 on. The full text is in the GitHub release.
 
 ## Before publishing
 

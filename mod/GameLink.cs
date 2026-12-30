@@ -36,14 +36,18 @@ public class GameLink
     private static readonly TimeSpan _wait = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan _arrive = TimeSpan.FromSeconds(8);
 
-    /// <summary>Between two waiting requests the game is busy with what it was told</summary>
-    private static readonly TimeSpan _grace = TimeSpan.FromSeconds(8);
+    /// <summary>Between two waiting requests the game is busy with what it was told, or stands still while it loads something</summary>
+    private static readonly TimeSpan _grace = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan _memory = TimeSpan.FromMinutes(30);
 
     private readonly ConcurrentDictionary<MongoId, Line> _lines = new();
 
     private sealed class Line
     {
         public DateTime LastSeen;
+
+        /// <summary>The last request of any kind, from a raid too</summary>
+        public DateTime LastHeard;
         public int Waiting;
         public TaskCompletionSource Ring = NewSource();
         public Visit? Visit;
@@ -77,6 +81,29 @@ public class GameLink
         lock (line)
         {
             return line.Waiting > 0 || DateTime.UtcNow - line.LastSeen < _grace;
+        }
+    }
+
+    public void Hear(MongoId profileId)
+    {
+        var line = _lines.GetOrAdd(profileId, _ => new Line());
+        lock (line)
+        {
+            line.LastHeard = DateTime.UtcNow;
+        }
+    }
+
+    /// <summary>The game has the mod, even if it does not listen right now</summary>
+    public bool HasMod(MongoId profileId)
+    {
+        if (!_lines.TryGetValue(profileId, out var line))
+        {
+            return false;
+        }
+
+        lock (line)
+        {
+            return DateTime.UtcNow - line.LastHeard < _memory;
         }
     }
 
@@ -259,7 +286,7 @@ public sealed class GameEventRouter(GameLink link)
 
 /// <summary>Requests of the mod inside the game. Like any other of the game, they say who they are with the session cookie.</summary>
 [Injectable]
-public class GameListener(GameLink link, MapStore maps, LoadingStore loadings, RaidQuests quests, People people, Flares flares, SaveServer saveServer) : IHttpListener
+public class GameListener(GameLink link, MapStore maps, LoadingStore loadings, RaidQuests quests, People people, Flares flares, LookStore looks, VitalsDesk vitals, SaveServer saveServer) : IHttpListener
 {
     public bool CanHandle(HttpContext context)
     {
@@ -271,6 +298,11 @@ public class GameListener(GameLink link, MapStore maps, LoadingStore loadings, R
         object? answer = null;
         if (!sessionId.IsEmpty)
         {
+            if (saveServer.ProfileExists(sessionId))
+            {
+                link.Hear(sessionId);
+            }
+
             try
             {
                 switch (context.Request.Path.Value)
@@ -279,6 +311,20 @@ public class GameListener(GameLink link, MapStore maps, LoadingStore loadings, R
                         using (var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, context.RequestAborted))
                         {
                             answer = new { call = await link.WaitForCall(sessionId, either.Token) };
+                        }
+
+                        break;
+                    case "/webfleagame/looks" when IsPost(sessionId, context):
+                        using (var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, context.RequestAborted))
+                        {
+                            answer = new { look = await looks.WaitForWanted(sessionId, either.Token) };
+                        }
+
+                        break;
+                    case "/webfleagame/look" when IsPost(sessionId, context):
+                        if (await looks.Save(sessionId, context.Request.Query["look"].ToString(), context.Request.Body, cancellationToken))
+                        {
+                            answer = new { ok = true };
                         }
 
                         break;
@@ -293,16 +339,34 @@ public class GameListener(GameLink link, MapStore maps, LoadingStore loadings, R
                         break;
                     case "/webfleagame/position" when IsPost(sessionId, context):
                         var position = await context.Request.ReadFromJsonAsync<RaidPosition>(cancellationToken);
-                        if (maps.SetPosition(sessionId, position))
+                        if (MapStore.GetName(position?.Location) == "hideout")
+                        {
+                            // Mods before 0.22.0 took it for a raid
+                            answer = new { hasMap = true };
+                        }
+                        else if (maps.SetPosition(sessionId, position))
                         {
                             answer = new
                             {
                                 hasMap = maps.GetMap(position!.Location) is not null,
                                 people = people.GetNames().Keys,
                                 flares = flares.Read(sessionId),
+                                watched = vitals.IsWatched(sessionId),
+                                use = vitals.Take(sessionId),
                             };
                         }
 
+                        break;
+                    case "/webfleagame/vitals" when IsPost(sessionId, context):
+                        if (vitals.Report(sessionId, await context.Request.ReadFromJsonAsync<RaidVitals>(cancellationToken)))
+                        {
+                            answer = new { ok = true };
+                        }
+
+                        break;
+                    case "/webfleagame/used" when IsPost(sessionId, context):
+                        // Late answers count for nothing
+                        answer = new { ok = vitals.Answer(sessionId, await context.Request.ReadFromJsonAsync<UseAnswer>(cancellationToken)) };
                         break;
                     case "/webfleagame/quests" when IsPost(sessionId, context):
                         answer = new { targets = quests.GetTargets(sessionId) };
@@ -324,6 +388,7 @@ public class GameListener(GameLink link, MapStore maps, LoadingStore loadings, R
                     case "/webfleagame/left" when IsPost(sessionId, context):
                         maps.Leave(sessionId);
                         quests.Leave(sessionId);
+                        vitals.Leave(sessionId);
                         answer = new { ok = true };
                         break;
                     case "/webfleagame/map" when IsPost(sessionId, context):

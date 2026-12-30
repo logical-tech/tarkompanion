@@ -10,3 +10,4 @@ client/Dev/
 bridge.key
 *.sqlite*
 auth.secret
+tarkompanion.json

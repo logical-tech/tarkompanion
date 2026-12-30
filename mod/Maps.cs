@@ -69,7 +69,7 @@ public partial class MapStore(People people)
     private static partial Regex NamePattern();
 
     /// <summary>Day and night, or low and high level, are the same place. Null when it cannot be a location.</summary>
-    private static string? GetName(string? location)
+    public static string? GetName(string? location)
     {
         var name = location?.ToLowerInvariant() ?? "";
         name = name switch

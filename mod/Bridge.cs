@@ -62,7 +62,6 @@ public class Bridge(
     InventoryHelper inventoryHelper,
     PresetHelper presetHelper,
     RagfairOfferService offerService,
-    ProfileActivityService activityService,
     SptWebSocketConnectionHandler gameSocket,
     MailSendService mailSendService,
     Actions actions,
@@ -72,7 +71,12 @@ public class Bridge(
     RagfairLinkedItemService linkedItems,
     NeedList needs,
     RaidQuests raidQuests,
+    Atlas atlas,
+    QuestDesk quests,
     Flares flares,
+    LookStore looks,
+    VitalsDesk vitals,
+    Roster roster,
     GlobalTable globalTable
 ) : IHttpListener
 {
@@ -105,11 +109,26 @@ public class Bridge(
                 return;
             }
 
+            if (context.Request.Method == "GET" && parts is ["pictures", var kind, var picked] && quests.GetPicture(kind, picked) is { } image)
+            {
+                context.Response.ContentType = Path.GetExtension(image).ToLowerInvariant() == ".png" ? "image/png" : "image/jpeg";
+                await context.Response.SendFileAsync(image, cancellationToken);
+                return;
+            }
+
+            if (context.Request.Method == "GET" && parts is ["looks", var look] && looks.GetPicture(look) is { } drawn)
+            {
+                context.Response.ContentType = "image/png";
+                await context.Response.SendFileAsync(drawn, cancellationToken);
+                return;
+            }
+
             var result = (context.Request.Method, parts) switch
             {
                 ("GET", ["status"]) => new { ok = true },
                 ("GET", ["catalog"]) => GetCatalog(context.Request.Query["lang"]),
                 ("GET", ["profiles"]) => GetProfiles(),
+                ("GET", ["roster"]) => Retry(roster.GetList),
                 ("GET", ["hideout"]) => hideout.GetPlan(context.Request.Query["lang"]),
                 ("GET", ["players"]) => Retry(GetPlayers),
                 ("GET", ["loadings"]) => await loadings.Wait(
@@ -134,8 +153,33 @@ public class Bridge(
                     cancellationToken
                 ),
                 ("GET", ["profiles", var id, "needs"]) when Exists(id) => Retry(() => needs.Read(new MongoId(id), context.Request.Query["lang"])),
+                ("GET", ["profiles", var id, "quests"]) when Exists(id) => await quests.GetList(
+                    new MongoId(id),
+                    context.Request.Query["lang"],
+                    cancellationToken
+                ),
+                ("GET", ["profiles", var id, "quests", var quest]) when Exists(id) && MongoId.IsValidMongoId(quest) => await quests.GetQuest(
+                    new MongoId(id),
+                    new MongoId(quest),
+                    context.Request.Query["lang"],
+                    cancellationToken
+                ),
+                ("GET", ["profiles", var id, "story"]) when Exists(id) => await quests.GetStory(new MongoId(id), cancellationToken),
+                ("GET", ["profiles", var id, "kits", var state, var aim, var quiet]) when Exists(id) => await actions.GetKits(new MongoId(id), state == "used", new Wish(aim, quiet), cancellationToken),
+                ("GET", ["profiles", var id, "kits", var state, var aim, var quiet, var weapon, var style]) when Exists(id) => await actions.GetKit(new MongoId(id), state == "used", new Wish(aim, quiet), weapon, style, cancellationToken),
+                ("GET", ["profiles", var id, "kits", var state, var aim, var quiet, var weapon, var style, var magazine, var count]) when Exists(id) && int.TryParse(count, out var magazines) =>
+                    await actions.GetKit(new MongoId(id), state == "used", new Wish(aim, quiet, magazine, magazines), weapon, style, cancellationToken),
+                ("GET", ["profiles", var id, "kitset", var state, var key, var magazine, var count]) when Exists(id) && int.TryParse(count, out var spares) =>
+                    await actions.GetKitSet(new MongoId(id), state == "used", key, magazine, spares, cancellationToken),
+                ("GET", ["profiles", var id, "looks", var awaited]) when Exists(id) => new { Drawn = looks.IsDrawn(awaited), Drawing = looks.IsDrawing(new MongoId(id), awaited) },
                 ("GET", ["profiles", var id, "raid"]) when Exists(id) => GetRaid(new MongoId(id)),
+                ("GET", ["profiles", var id, "raid", "vitals"]) when Exists(id) => vitals.Read(new MongoId(id)),
                 ("GET", ["profiles", var id, "raid", "quests"]) when Exists(id) => Retry(() => raidQuests.Read(new MongoId(id), context.Request.Query["lang"])),
+                ("GET", ["profiles", var id, "atlas"]) when Exists(id) => Retry(() => raidQuests.GetAtlas(new MongoId(id))),
+                ("GET", ["profiles", var id, "atlas", var place]) when Exists(id) && atlas.Names.Contains(place) => Retry(() =>
+                    raidQuests.ReadPlace(new MongoId(id), place, context.Request.Query["lang"])
+                ),
+                ("GET", ["sketches", var place]) when atlas.Names.Contains(place) => atlas.GetLevel(place)?.Dots ?? [],
                 ("POST", ["profiles", var id, var action]) when Exists(id) => await Act(
                     new MongoId(id),
                     action,
@@ -285,6 +329,7 @@ public class Bridge(
         {
             "mail" => await SendMail(id, await Read<MailRequest>(), cancellationToken),
             "flare" => flares.Fire(id, await Read<FlareRequest>()),
+            "use" => await vitals.Use(id, await Read<UseRequest>(), cancellationToken),
             "buy" => await actions.Buy(id, await Read<BuyRequest>(), cancellationToken),
             "sell" => await actions.SellToTrader(id, await Read<SellRequest>(), cancellationToken),
             "list" => await actions.ListOnFlea(id, await Read<ListRequest>(), cancellationToken),
@@ -304,6 +349,13 @@ public class Bridge(
             "empty" => await hideout.Empty(id, await Read<EmptyRequest>(), cancellationToken),
             "upgrade" => await hideout.StartUpgrade(id, await Read<AreaRequest>(), cancellationToken),
             "finish" => await hideout.FinishUpgrade(id, await Read<AreaRequest>(), cancellationToken),
+            "questaccept" => await quests.Accept(id, await Read<QuestRequest>(), cancellationToken),
+            "questacceptall" => await quests.AcceptAll(id, await Read<QuestsRequest>(), cancellationToken),
+            "questcompleteall" => await quests.CompleteAll(id, await Read<QuestsRequest>(), cancellationToken),
+            "questhandover" => await quests.HandOver(id, await Read<QuestGiveRequest>(), cancellationToken),
+            "questcomplete" => await quests.Complete(id, await Read<QuestRequest>(), cancellationToken),
+            "questreplace" => await quests.Replace(id, await Read<QuestRequest>(), cancellationToken),
+            "kit" => await actions.BuyKit(id, await Read<KitRequest>(), cancellationToken),
             "trade" => await actions.Trade(id, await Read<TradeRequest>(), cancellationToken),
             _ => null,
         };
@@ -324,8 +376,9 @@ public class Bridge(
                     Side = info.Side?.ToString(),
                     Level = info.Level ?? 1,
                     Online = gameSocket.IsWebSocketConnected(entry.Key),
-                    InRaid = activityService.IsInRaid(entry.Key),
+                    InRaid = actions.IsInRaid(entry.Key),
                     Playing = actions.IsPlaying(entry.Key),
+                    State = actions.GetGameState(entry.Key),
                     Blocked = actions.IsBlocked(entry.Key),
                 };
             })
@@ -358,7 +411,7 @@ public class Bridge(
                     Side = info.Side?.ToString(),
                     Level = info.Level ?? 1,
                     Online = gameSocket.IsWebSocketConnected(entry.Key),
-                    InRaid = activityService.IsInRaid(entry.Key),
+                    InRaid = actions.IsInRaid(entry.Key),
                     Playing = actions.IsPlaying(entry.Key),
                     Experience = info.Experience ?? 0,
                     Prestige = info.PrestigeLevel ?? 0,
@@ -389,7 +442,14 @@ public class Bridge(
     private object GetRaid(MongoId profileId)
     {
         var position = maps.GetPosition(profileId);
-        return new { Position = position, Map = maps.GetMap(position?.Location), Flares = position is null ? [] : flares.Read(profileId) };
+        var place = MapStore.GetName(position?.Location);
+        return new
+        {
+            Position = position,
+            Place = place,
+            Map = place is null ? null : maps.GetMap(place) ?? atlas.GetLevel(place)?.Sketch,
+            Flares = position is null ? [] : flares.Read(profileId),
+        };
     }
 
     private object GetStash(MongoId profileId)
@@ -433,6 +493,7 @@ public class Bridge(
                             Fir = item.Upd?.SpawnedInSession ?? false,
                             Fixed = item.Upd?.PinLockState is PinLockState.Locked or PinLockState.Pinned,
                             Condition = GetCondition(item),
+                            Look = looks.Find(profileId, item, children),
                         }
                     );
                 }

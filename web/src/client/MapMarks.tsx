@@ -64,8 +64,8 @@ function titleOf({ objectives }: QuestSpot) {
 export const Marks = memo(function Marks(props: {
   map: RaidMap;
   floor: number;
-  /** Height of the player, only for places one above the other on a map without floors */
-  level: number;
+  /** Height of the player, only for places one above the other on a map without floors. Null shows them all. */
+  level: number | null;
   width: number;
   height: number;
   exits: RaidExit[];
@@ -75,8 +75,12 @@ export const Marks = memo(function Marks(props: {
   chosenSpot: string | null;
   onWaypoint: (id: string) => void;
   onSpot: (key: string) => void;
+  /** While a route is being drawn exits can be chosen too, and what is in it stands out. Holds the ids of its stops. */
+  isPlanning: boolean;
+  planned: ReadonlySet<string>;
+  onExit: (exit: RaidExit) => void;
 }) {
-  const { map, floor, level, width, height, exits, waypoints, spots, chosenSpot, onWaypoint, onSpot } = props;
+  const { map, floor, level, width, height, exits, waypoints, spots, chosenSpot, onWaypoint, onSpot, isPlanning, planned, onExit } = props;
   const changes = map.changes ?? [];
   const at = (point: { x: number; z: number }) => {
     const spot = place(map, point);
@@ -93,7 +97,7 @@ export const Marks = memo(function Marks(props: {
   const shownExits = exits.map((exit) => {
     const spot = at(exit);
     claim(spot.left - 9, spot.left + 14 + exit.name.length * 7, spot.top - 9, spot.top + 9);
-    return { ...exit, spot, isHere: floorOf(map, exit.y) === floor };
+    return { exit, spot, isHere: floorOf(map, exit.y) === floor };
   });
   const shownWaypoints = waypoints.map((waypoint) => {
     const spot = at(waypoint);
@@ -110,7 +114,7 @@ export const Marks = memo(function Marks(props: {
   const low = changes[floor - 1] ?? -Infinity;
   const high = changes[floor] ?? Infinity;
   const shownPlaces = (places[map.name] ?? [])
-    .filter(({ from = -Infinity, to = Infinity }) => (changes.length ? from < high && to > low : level >= from && level < to))
+    .filter(({ from = -Infinity, to = Infinity }) => (changes.length ? from < high && to > low : level === null || (level >= from && level < to)))
     .map((spot) => ({ ...spot, spot: at(spot) }))
     .filter(({ name, spot }) => {
       const half = (name.length * 6.5) / 2 + 3;
@@ -134,10 +138,17 @@ export const Marks = memo(function Marks(props: {
           {name}
         </span>
       ))}
-      {shownExits.map(({ name, x, z, ready, isHere, spot }) => (
-        <span
+      {shownExits.map(({ exit, isHere, spot }) => {
+        const { name, x, z, ready } = exit;
+        return (
+        <button
           key={`${name}${x}/${z}`}
-          className={`pointer-events-none absolute flex -translate-y-1/2 items-center gap-1 text-[0.8rem] font-semibold whitespace-nowrap ${outline} ${ready ? "text-[#8ff06a]" : "text-[#ffb35c]"} ${isHere ? "" : "opacity-55"}`}
+          type="button"
+          disabled={!isPlanning}
+          aria-pressed={isPlanning ? planned.has(`exit:${Math.round(x)}/${Math.round(z)}`) : undefined}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => onExit(exit)}
+          className={`absolute flex min-h-8 disabled:pointer-events-none -translate-y-1/2 items-center gap-1 text-[0.8rem] font-semibold whitespace-nowrap ${outline} ${ready ? "text-[#8ff06a]" : "text-[#ffb35c]"} ${isHere ? "" : "opacity-55"}`}
           style={{ ...spot, marginLeft: -8 }}
         >
           <svg viewBox="0 0 16 16" className="size-4 shrink-0" aria-hidden>
@@ -146,14 +157,15 @@ export const Marks = memo(function Marks(props: {
           <span className="sr-only">{t("Uscita ", "Extract ")}</span>
           {name}
           {!ready && <span className="sr-only">{t(" (ha una condizione)", " (has a condition)")}</span>}
-        </span>
-      ))}
+        </button>
+        );
+      })}
       {shownSpots.map(({ key, title, objectives, radius, spot, isHere }) => (
         <button
           key={key}
           type="button"
           aria-label={radius > 0 ? t(`Quest, area circa: ${title}`, `Quest, rough area: ${title}`) : `Quest: ${title}`}
-          aria-pressed={key === chosenSpot}
+          aria-pressed={isPlanning ? planned.has(`quest:${key}`) : key === chosenSpot}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => onSpot(key)}
           className={`enter-fade absolute flex min-h-8 -translate-y-1/2 items-center gap-1 px-1.5 text-[0.8rem] font-semibold whitespace-nowrap ${outline} ${isHere ? "" : "opacity-55"}`}

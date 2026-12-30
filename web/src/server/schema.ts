@@ -1,5 +1,5 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import type { TradedItem, TradeWish } from "../shared/types.ts";
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import type { PlanStop, TradedItem, TradeWish } from "../shared/types.ts";
 
 const createdAt = () => integer("created_at", { mode: "timestamp" }).notNull();
 const updatedAt = () => integer("updated_at", { mode: "timestamp" }).notNull();
@@ -13,6 +13,8 @@ export const user = sqliteTable("user", {
   image: text("image"),
   username: text("username").unique(),
   displayUsername: text("display_username"),
+  // Unknown to Better Auth, so nobody can sign up with it
+  isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -66,12 +68,16 @@ export const verification = sqliteTable("verification", {
   updatedAt: updatedAt(),
 });
 
-// One website account owns one game profile, and the other way round
-export const profileLink = sqliteTable("profile_link", {
-  userId: ownerId().primaryKey(),
-  profileId: text("profile_id").notNull().unique(),
-  createdAt: createdAt(),
-});
+// A website account may have several game profiles, a profile only one account
+export const profileLink = sqliteTable(
+  "profile_link",
+  {
+    profileId: text("profile_id").primaryKey(),
+    userId: ownerId(),
+    createdAt: createdAt(),
+  },
+  (table) => [index("profile_link_user").on(table.userId)],
+);
 
 export const linkCode = sqliteTable("link_code", {
   userId: ownerId().primaryKey(),
@@ -104,4 +110,16 @@ export const trade = sqliteTable(
     closedAt: integer("closed_at", { mode: "timestamp" }),
   },
   (table) => [index("trade_from").on(table.fromId), index("trade_to").on(table.toId)],
+);
+
+/** The way somebody means to go on a map */
+export const plan = sqliteTable(
+  "plan",
+  {
+    userId: ownerId(),
+    place: text("place").notNull(),
+    stops: text("stops", { mode: "json" }).$type<PlanStop[]>().notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.place] })],
 );

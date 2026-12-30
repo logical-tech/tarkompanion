@@ -106,36 +106,41 @@ public partial class Actions
                     throw new RefusedException(problem);
                 }
 
-                var output = outputHolder.GetOutput(profileId);
-                var left = Math.Min(GetRoom(pmc, magazine), (int)rounds.GetItemStackSize());
-                var most = GetStackMax(rounds);
-                while (left > 0)
-                {
-                    // Rounds are fired from the last stack: the same kind goes on it, another starts a new one
-                    var top = GetRounds(pmc, magazine).LastOrDefault();
-                    var room = top?.Template == rounds.Template ? most - (int)top.GetItemStackSize() : 0;
-                    var count = Math.Min(left, room > 0 ? room : most);
-                    if (room > 0)
-                    {
-                        Pour(profileId, pmc, rounds, top!, count, output);
-                    }
-                    else if (count == (int)rounds.GetItemStackSize())
-                    {
-                        MoveTo(profileId, pmc, rounds, magazine.Id.ToString(), Rounds, null, output);
-                    }
-                    else
-                    {
-                        SplitRounds(profileId, pmc, rounds, count, magazine, Rounds, output);
-                    }
-
-                    ThrowIfRefused(output);
-                    left -= count;
-                }
-
+                Fill(profileId, pmc, rounds, magazine);
                 return (new { ok = true }, null);
             },
             cancellationToken
         );
+    }
+
+    /// <summary>As many rounds of a stack as there is room for</summary>
+    private void Fill(MongoId profileId, PmcData pmc, Item rounds, Item magazine)
+    {
+        var output = outputHolder.GetOutput(profileId);
+        var left = Math.Min(GetRoom(pmc, magazine), (int)rounds.GetItemStackSize());
+        var most = GetStackMax(rounds);
+        while (left > 0)
+        {
+            // Rounds are fired from the last stack: the same kind goes on it, another starts a new one
+            var top = GetRounds(pmc, magazine).LastOrDefault();
+            var room = top?.Template == rounds.Template ? most - (int)top.GetItemStackSize() : 0;
+            var count = Math.Min(left, room > 0 ? room : most);
+            if (room > 0)
+            {
+                Pour(profileId, pmc, rounds, top!, count, output);
+            }
+            else if (count == (int)rounds.GetItemStackSize())
+            {
+                MoveTo(profileId, pmc, rounds, magazine.Id.ToString(), Rounds, null, output);
+            }
+            else
+            {
+                SplitRounds(profileId, pmc, rounds, count, magazine, Rounds, output);
+            }
+
+            ThrowIfRefused(output);
+            left -= count;
+        }
     }
 
     /// <summary>Take all the rounds out of a magazine or an ammo pack. An empty pack is thrown away, like in the game.</summary>

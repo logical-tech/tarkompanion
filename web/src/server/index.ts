@@ -1,14 +1,17 @@
 import type { BunRequest, Server } from "bun";
-import type { Actions, FleaSort, Language, LinkableProfile, Me, OfferKind, PlayerStats, TradeActions } from "../shared/types.ts";
+import type { Actions, AdminData, FleaSort, Language, LinkableProfile, Me, OfferKind, PlayerStats, TradeActions } from "../shared/types.ts";
+import { assignProfile, createUser, isAdmin, listUsers, removeUser, resetPassword, syncAdmin } from "./admin.ts";
 import { auth, ipHeader } from "./auth.ts";
 import { bridge, RefusedError, SptOfflineError } from "./bridge.ts";
 import { config } from "./config.ts";
 import { getIcon } from "./icons.ts";
 import { readLanguage } from "./language.ts";
-import { confirmLink, getLinkedIds, getLinkedProfile, LinkError, startLink } from "./link.ts";
+import { claimNewcomer, confirmLink, getActiveProfile, getLinkedIds, getProfileIds, LinkError, listNewcomers, startLink, unlinkProfile, useProfile } from "./link.ts";
 import { announce, type SocketData, startLive, websocket } from "./live.ts";
 import { getAmmo, getCatalog, getHideoutPlan, rereadOffers, searchFlea } from "./market.ts";
 import { findPage } from "./pages.ts";
+import { isPlace, readPlan, savePlan } from "./plans.ts";
+import { readRoster } from "./roster.ts";
 import * as trades from "./trades.ts";
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
@@ -18,7 +21,7 @@ type Context = { request: Request; language: Language; userId: string; username:
 async function getContext(request: Request): Promise<Context | null> {
   const found = await auth.api.getSession({ headers: request.headers });
   if (!found) return null;
-  const profileId = getLinkedProfile(found.user.id);
+  const profileId = await getActiveProfile(found.user.id, request);
   return {
     request,
     language: readLanguage(request, profileId),
@@ -49,6 +52,17 @@ const signedIn = (handler: (context: Context) => Promise<Response>) => async (re
   }
 };
 
+/** For the administrator alone, who needs no code and nobody's consent */
+const adminOnly = (handler: (body: Record<string, unknown>) => Promise<unknown> | unknown) => ({
+  POST: signedIn(async ({ request, userId }) => {
+    if (!isAdmin(userId)) return fail(403, "not_admin");
+    await handler(await readBody(request));
+    // Who is on the site sees at once which profiles they have now
+    announce("all", "profiles");
+    return Response.json({ ok: true });
+  }),
+});
+
 async function readBody(request: Request) {
   const body: unknown = await request.json().catch(() => null);
   return (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
@@ -75,6 +89,13 @@ const actions: Record<keyof Actions, { market: boolean }> = {
   empty: { market: false },
   upgrade: { market: false },
   finish: { market: false },
+  kit: { market: true },
+  questaccept: { market: false },
+  questhandover: { market: false },
+  questcomplete: { market: false },
+  questacceptall: { market: false },
+  questcompleteall: { market: false },
+  questreplace: { market: false },
 };
 
 const tradeActions: Record<keyof TradeActions, (profileId: string, body: Record<string, unknown>) => unknown> = {
@@ -107,23 +128,58 @@ const server = Bun.serve<SocketData>({
   maxRequestBodySize: 64 * 1024,
   websocket,
   routes: {
-    "/api/auth/*": (request: Request, server: Server<SocketData>) => {
+    "/api/auth/*": async (request: Request, server: Server<SocketData>) => {
+      // A password just changed in tarkompanion.json has to work
+      if (request.url.includes("/sign-in/")) await syncAdmin();
       const headers = new Headers(request.headers);
       headers.set(ipHeader, server.requestIP(request)?.address ?? "unknown");
       return auth.handler(new Request(request, { headers }));
     },
 
     "/api/me": {
-      GET: signedIn(async ({ username, profileId }) => {
-        const profiles = await bridge.profiles().catch(() => null);
+      GET: signedIn(async ({ username, userId, profileId }) => {
+        const [profiles, roster] = await Promise.all([bridge.profiles().catch(() => null), readRoster()]);
         return Response.json({
           username,
+          isAdmin: isAdmin(userId),
           linkedProfileId: profileId,
           profile: profiles?.find((profile) => profile.id === profileId) ?? null,
+          profiles: getProfileIds(userId).map((id) => ({ id, game: roster?.find((profile) => profile.id === id) ?? null })),
           sptOnline: profiles !== null,
+          awaited: roster?.find((profile) => profile.id === profileId && !profile.hasCharacter) ?? null,
         } satisfies Me);
       }),
     },
+
+    "/api/profile/use": {
+      POST: signedIn(async ({ request, userId }) => {
+        const profileId = String((await readBody(request)).profileId ?? "");
+        if (!getProfileIds(userId).includes(profileId)) return fail(404, "unknown_profile");
+        return Response.json({ ok: true }, { headers: useProfile(userId, profileId) });
+      }),
+    },
+
+    "/api/profile/unlink": {
+      POST: signedIn(async ({ request, userId }) => {
+        unlinkProfile(userId, String((await readBody(request)).profileId ?? ""));
+        return Response.json({ ok: true });
+      }),
+    },
+
+    "/api/admin": {
+      GET: signedIn(async ({ userId }) =>
+        isAdmin(userId) ? Response.json({ users: listUsers(), profiles: await readRoster() } satisfies AdminData) : fail(403, "not_admin"),
+      ),
+    },
+    "/api/admin/create": adminOnly((body) => createUser(String(body.username ?? "").trim(), String(body.password ?? ""))),
+    "/api/admin/password": adminOnly((body) => resetPassword(String(body.userId ?? ""), String(body.password ?? ""))),
+    "/api/admin/remove": adminOnly((body) => removeUser(String(body.userId ?? ""))),
+    "/api/admin/assign": adminOnly(async (body) => {
+      const [profileId, userId] = [String(body.profileId ?? ""), body.userId === null ? null : String(body.userId ?? "")];
+      // Taking away also works for one that is no longer on the server
+      if (userId !== null && !(await bridge.roster()).some((profile) => profile.id === profileId)) throw new LinkError("unknown_profile", 404);
+      assignProfile(profileId, userId);
+    }),
 
     "/api/profiles": {
       GET: signedIn(async () => {
@@ -150,11 +206,23 @@ const server = Bun.serve<SocketData>({
       }),
     },
 
+    "/api/newcomers": {
+      GET: signedIn(async ({ userId }) => Response.json(await listNewcomers(isAdmin(userId)))),
+    },
+
+    "/api/link/claim": {
+      POST: signedIn(async ({ request, userId }) => {
+        const profileId = String((await readBody(request)).profileId ?? "");
+        await claimNewcomer(userId, profileId, isAdmin(userId));
+        return Response.json({ ok: true }, { headers: useProfile(userId, profileId) });
+      }),
+    },
+
     "/api/link/confirm": {
       POST: signedIn(async ({ request, userId }) => {
-        const error = confirmLink(userId, String((await readBody(request)).code ?? "").replace(/\D/g, ""));
-        if (error) throw error;
-        return Response.json({ ok: true });
+        const linked = confirmLink(userId, String((await readBody(request)).code ?? "").replace(/\D/g, ""));
+        if (linked instanceof LinkError) throw linked;
+        return Response.json({ ok: true }, { headers: useProfile(userId, linked) });
       }),
     },
 
@@ -166,10 +234,81 @@ const server = Bun.serve<SocketData>({
       GET: signedIn(async () => zipped(await getAmmo())),
     },
 
+    "/api/kits": {
+      GET: signedIn(async ({ profileId, request }) => {
+        if (!profileId) return fail(409, "not_linked");
+        const params = new URL(request.url).searchParams;
+        const [state, aim, quiet, weapon, style] = ["state", "aim", "quiet", "weapon", "style"].map((name) => params.get(name) ?? "") as [string, string, string, string, string];
+        const magazine = params.get("magazine") || "auto";
+        const count = params.get("count") || "0";
+        // They become part of an address
+        if (!/^(new|used)$/.test(state) || !/^(auto|close|long|[0-9a-f]{24})$/.test(aim) || !/^(any|yes|no)$/.test(quiet)) return fail(400, "bad_request");
+        if (!weapon) return zipped(await bridge.kits(profileId, state, aim, quiet));
+        return /^[0-9a-f]{24}$/.test(weapon) && /^[a-z]+$/.test(style) && /^(auto|[0-9a-f]{24})$/.test(magazine) && /^\d{1,2}$/.test(count) ? Response.json(await bridge.kit(profileId, state, aim, quiet, weapon, style, magazine, count)) : fail(400, "bad_request");
+      }),
+    },
+
+    "/api/kitset": {
+      GET: signedIn(async ({ profileId, request }) => {
+        if (!profileId) return fail(409, "not_linked");
+        const params = new URL(request.url).searchParams;
+        const [state, key, magazine, count] = ["state", "key", "magazine", "count"].map((name) => params.get(name) ?? "") as [string, string, string, string];
+        if (!/^(new|used)$/.test(state) || !/^[a-z]+$/.test(key) || !/^[0-9a-f]{24}$/.test(magazine) || !/^\d{1,2}$/.test(count)) return fail(400, "bad_request");
+        return Response.json(await bridge.kitSet(profileId, state, key, magazine, count));
+      }),
+    },
+
+    "/api/story": {
+      GET: signedIn(async ({ profileId }) => (profileId ? Response.json(await bridge.story(profileId)) : fail(409, "not_linked"))),
+    },
+
     "/api/needs": {
       GET: signedIn(async ({ profileId, language }) =>
         profileId ? Response.json(await bridge.needs(profileId, language)) : fail(409, "not_linked"),
       ),
+    },
+
+    "/api/quests": {
+      GET: signedIn(async ({ profileId, language }) =>
+        profileId ? Response.json(await bridge.quests(profileId, language)) : fail(409, "not_linked"),
+      ),
+    },
+
+    "/api/quests/:id": {
+      GET: signedIn(async ({ request, profileId, language }) => {
+        if (!profileId) return fail(409, "not_linked");
+        const id = new URL(request.url).pathname.split("/").at(-1) ?? "";
+        return isId(id) ? Response.json(await bridge.quest(profileId, id, language)) : fail(404, "not_found");
+      }),
+    },
+
+    "/api/looks/:name/state": {
+      GET: signedIn(async ({ request, profileId }) => {
+        if (!profileId) return fail(409, "not_linked");
+        const name = new URL(request.url).pathname.split("/").at(-2) ?? "";
+        return /^-?\d{1,10}$/.test(name) ? Response.json(await bridge.lookState(profileId, name)) : fail(404, "not_found");
+      }),
+    },
+
+    "/api/looks/:name": {
+      GET: signedIn(async ({ request }) => {
+        const name = new URL(request.url).pathname.split("/").at(-1) ?? "";
+        const picture = /^-?\d{1,10}$/.test(name) ? await bridge.look(name).catch(() => null) : null;
+        if (!picture) return fail(404, "not_found");
+        return new Response(await picture.arrayBuffer(), { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400" } });
+      }),
+    },
+
+    "/api/pictures/:kind/:name": {
+      GET: signedIn(async ({ request }) => {
+        const [kind = "", name = ""] = new URL(request.url).pathname.split("/").slice(-2);
+        if (!["quest", "trader"].includes(kind) || !/^[\w-]{1,64}$/.test(name)) return fail(404, "not_found");
+        const picture = await bridge.picture(kind, name).catch(() => null);
+        if (!picture) return fail(404, "not_found");
+        return new Response(await picture.arrayBuffer(), {
+          headers: { "Content-Type": picture.headers.get("Content-Type") ?? "image/jpeg", "Cache-Control": "private, max-age=86400" },
+        });
+      }),
     },
 
     "/api/hideout/plan": {
@@ -273,6 +412,22 @@ const server = Bun.serve<SocketData>({
       ),
     },
 
+    "/api/raid/vitals": {
+      GET: signedIn(async ({ profileId }) =>
+        profileId ? Response.json(await bridge.vitals(profileId)) : fail(409, "not_linked"),
+      ),
+    },
+
+    "/api/raid/use": {
+      POST: signedIn(async ({ request, profileId }) => {
+        if (!profileId) return fail(409, "not_linked");
+        const { item } = await readBody(request);
+        if (typeof item !== "string" || !isId(item)) return fail(400, "bad_request");
+        await bridge.use(profileId, { item });
+        return Response.json({ ok: true });
+      }),
+    },
+
     "/api/raid/flare": {
       POST: signedIn(async ({ request, profileId }) => {
         if (!profileId) return fail(409, "not_linked");
@@ -287,6 +442,41 @@ const server = Bun.serve<SocketData>({
       GET: signedIn(async ({ profileId }) =>
         profileId ? Response.json((await bridge.loadings(-1)).loadings[profileId] ?? null) : fail(409, "not_linked"),
       ),
+    },
+
+    "/api/atlas": {
+      GET: signedIn(async ({ profileId }) =>
+        profileId ? Response.json(await bridge.atlas(profileId)) : fail(409, "not_linked"),
+      ),
+    },
+
+    "/api/atlas/:name": {
+      GET: signedIn(async ({ request, profileId, language }) => {
+        if (!profileId) return fail(409, "not_linked");
+        const name = new URL(request.url).pathname.split("/").at(-1) ?? "";
+        return isPlace(name) ? Response.json(await bridge.atlasPlace(profileId, name, language)) : fail(404, "not_found");
+      }),
+    },
+
+    "/api/sketches/:name": {
+      GET: signedIn(async ({ request }) => {
+        const name = new URL(request.url).pathname.split("/").at(-1) ?? "";
+        return isPlace(name) ? zipped(await bridge.sketch(name)) : fail(404, "not_found");
+      }),
+    },
+
+    "/api/plans/:name": {
+      GET: signedIn(async ({ request, userId }) => {
+        const name = new URL(request.url).pathname.split("/").at(-1) ?? "";
+        return isPlace(name) ? Response.json(readPlan(userId, name)) : fail(404, "not_found");
+      }),
+      POST: signedIn(async ({ request, userId, profileId }) => {
+        const name = new URL(request.url).pathname.split("/").at(-1) ?? "";
+        if (!isPlace(name) || !savePlan(userId, name, (await readBody(request)).stops)) return fail(400, "bad_request");
+        // The phone follows what is planned on the PC
+        if (profileId) announce(profileId, "plans");
+        return Response.json({ ok: true });
+      }),
     },
 
     "/api/maps/:name": {
@@ -330,6 +520,8 @@ const server = Bun.serve<SocketData>({
 });
 
 startLive(server);
+await syncAdmin();
+setInterval(syncAdmin, 5000);
 
 // Opened by the SPT server: close together with it
 const parent = Number(process.argv.find((argument) => argument.startsWith("--parent="))?.split("=")[1]);

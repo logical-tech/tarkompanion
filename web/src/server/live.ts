@@ -29,6 +29,11 @@ let send = (_topic: string, _event: LiveEvent) => {};
 /** Tell the pages of a profile, or of everybody, what has just changed */
 export const announce = (topic: string, event: LiveEvent) => send(topic, event);
 
+/** For an account that is no longer signed in */
+export function closeSockets(userId: string) {
+  for (const socket of sockets) if (socket.data.userId === userId) socket.close(4001, "signed out");
+}
+
 /** The game says how far a loading is twice a second, and the pages have to know at once */
 async function followLoadings(server: Server<SocketData>) {
   let version = -1;
@@ -85,11 +90,14 @@ export function startLive(server: Server<SocketData>) {
   watch(4, async () => {
     for (const socket of sockets) if (socket.data.expiresAt < Date.now()) socket.close(4001, "session expired");
 
-    const next = JSON.stringify(await bridge.profiles());
+    const list = await bridge.profiles();
+    const next = JSON.stringify(list);
     if (profiles && next !== profiles) send("all", "profiles");
     profiles = next;
 
-    const open = new Set([...sockets].flatMap((socket) => socket.data.profileId ?? []));
+    // One without a character has no stash to ask for, and the error would look like SPT being off
+    const existing = new Set(list.map((profile) => profile.id));
+    const open = new Set([...sockets].flatMap((socket) => socket.data.profileId ?? []).filter((id) => existing.has(id)));
     for (const known of [stashes, mails]) for (const id of known.keys()) if (!open.has(id)) known.delete(id);
     for (const id of open) {
       const stash = await bridge.stashText(id);

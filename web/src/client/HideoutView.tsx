@@ -18,7 +18,7 @@ const LOW_FUEL = 2 * 3600;
 /** All a part of the page needs. At is when the state was read, since its amounts go on changing by themselves. */
 type Place = { plan: HideoutPlan; state: HideoutState; at: number; catalog: Items; canChange: boolean };
 
-const showTime = (seconds: number) => {
+export const showTime = (seconds: number) => {
   const whole = Math.max(0, Math.ceil(seconds));
   const [days, hours, minutes] = [Math.floor(whole / 86400), Math.floor((whole % 86400) / 3600), Math.floor((whole % 3600) / 60)];
   if (days > 0) return hours > 0 ? t(`${days} g ${hours} h`, `${days} d ${hours} h`) : t(`${days} g`, `${days} d`);

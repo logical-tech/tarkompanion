@@ -49,6 +49,20 @@ public partial class Plugin : BasePlugin
             Log.LogWarning($"raid loading not followed: {exception}");
         }
 
+        try
+        {
+            IntroSkip.Enable();
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning($"the introduction cannot be skipped: {exception}");
+        }
+
+        if (Config.Bind("Pictures", "DrawForTheSite", true, "Out of raids, the game draws the pictures of weapons with their attachments that the site is missing").Value)
+        {
+            _ = new LookDrawer().Run(MainThread.ShutdownToken);
+        }
+
         EnableDevTools();
     }
 
@@ -101,7 +115,7 @@ public partial class Plugin : BasePlugin
     }
 
     /// <summary>The session, when the menu or the hideout is up and the stash is not in use by a raid</summary>
-    private static IEftSession? GetReadySession()
+    internal static IEftSession? GetReadySession()
     {
         var app = ClientAppUtils.GetMainApp();
         if (app is null || app._menuOperation is null)
@@ -109,12 +123,18 @@ public partial class Plugin : BasePlugin
             return null;
         }
 
-        if (Singleton<GameWorld>.Instantiated && Singleton<GameWorld>.Instance?.TryCast<HideoutGameWorld>() is null)
+        if (Singleton<GameWorld>.Instantiated && !IsHideout(Singleton<GameWorld>.Instance))
         {
             return null;
         }
 
         return ClientAppUtils.GetClientApp().GetClientBackEndSession();
+    }
+
+    /// <summary>The world of the hideout is not always of the class made for it, but it always has this name</summary>
+    internal static bool IsHideout(GameWorld? world)
+    {
+        return world != null && (world.TryCast<HideoutGameWorld>() is not null || "hideout".Equals(world.LocationId, StringComparison.OrdinalIgnoreCase));
     }
 
     private async Task Update(IEftSession session, CancellationToken stop)
@@ -171,7 +191,7 @@ public partial class Plugin : BasePlugin
         }
     }
 
-    private static Dictionary<string, Item> GetItems(IEftSession session)
+    internal static Dictionary<string, Item> GetItems(IEftSession session)
     {
         Dictionary<string, Item> items = [];
         var inventory = session.Cast<IProfileSession>().Profile.Inventory;

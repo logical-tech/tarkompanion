@@ -117,6 +117,7 @@ export function Grid(props: {
               >
                 <Icon
                   item={entry}
+                  look={item.look}
                   large
                   className="absolute top-1/2 left-1/2 max-w-none -translate-1/2"
                   // Pictures are drawn lying down, so a turned item keeps its own size and is spun

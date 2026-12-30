@@ -32,11 +32,12 @@ export function describeCondition(condition: Condition) {
   return condition.max == null ? format(condition.now) : `${format(condition.now)}/${format(condition.max)}`;
 }
 
-/** Item picture. New items may have none, so the short name takes its place. */
-export function Icon(props: { item?: CatalogItem; large?: boolean; className?: string; style?: CSSProperties }) {
-  const { item, large, className = "", style } = props;
-  const [failed, setFailed] = useState(false);
-  if (failed || !item)
+/** Item picture: with the parts that are on it where the game has drawn it (look), else the usual one. New items may have none, so the short name takes its place. */
+export function Icon(props: { item?: CatalogItem; look?: string | null; large?: boolean; className?: string; style?: CSSProperties }) {
+  const { item, look, large, className = "", style } = props;
+  const [failed, setFailed] = useState<string[]>([]);
+  const source = item && [look && `/api/looks/${look}`, `/icons/${item.picture}${large ? "-large" : ""}.webp`].find((one) => one && !failed.includes(one));
+  if (!source)
     return (
       <span className={`flex items-center justify-center overflow-hidden p-0.5 text-center text-[0.65rem] leading-tight break-all ${className}`}>
         {item?.shortName || "?"}
@@ -44,11 +45,11 @@ export function Icon(props: { item?: CatalogItem; large?: boolean; className?: s
     );
   return (
     <img
-      src={`/icons/${item.picture}${large ? "-large" : ""}.webp`}
+      src={source}
       alt=""
       loading="lazy"
       draggable={false}
-      onError={() => setFailed(true)}
+      onError={() => setFailed((before) => [...before, source])}
       style={style}
       className={`object-contain [filter:var(--picture)] ${className}`}
     />
@@ -56,10 +57,17 @@ export function Icon(props: { item?: CatalogItem; large?: boolean; className?: s
 }
 
 /** The picture of an item big, on the colour it has in the game */
-export function Portrait({ item, className = "h-36" }: { item?: CatalogItem; className?: string }) {
+export function Portrait({ item, look, mounted, isDrawing = false, className = "h-36" }: { /** The game is making a better picture */ isDrawing?: boolean; item?: CatalogItem; look?: string | null; /** A part to show in the corner, where the picture does not have it */ mounted?: CatalogItem; className?: string }) {
   return (
-    <div className={`grid shrink-0 place-items-center border border-line p-2 ${className}`} style={{ backgroundColor: tintOf(item) }}>
-      <Icon item={item} large className="size-full min-h-0" />
+    <div className={`relative grid shrink-0 place-items-center border border-line p-2 ${className}`} style={{ backgroundColor: tintOf(item) }}>
+      <Icon item={item} look={look} large className={`size-full min-h-0 transition-opacity duration-200 ${isDrawing ? "opacity-40" : ""}`} />
+      {mounted && <span className="absolute right-0.5 bottom-0.5 aspect-square h-2/5 min-h-6 border border-line bg-ground/85 p-px"><Icon key={mounted.id} item={mounted} className="enter-fade size-full" /></span>}
+      {isDrawing && (
+        <span role="status" className="enter-fade absolute bottom-1.5 left-2 flex items-center gap-1.5 text-sm text-ink">
+          <span aria-hidden className="drawing-dot size-1.5 rounded-full bg-brass" />
+          {t("Il gioco sta disegnando l'arma…", "The game is drawing the weapon…")}
+        </span>
+      )}
     </div>
   );
 }
@@ -100,6 +108,19 @@ export function Action(props: ComponentProps<"button"> & { busy: boolean; busyLa
       <span className="stack">
         <span className={busy ? "invisible" : ""}>{children}</span>
         <span className={busy ? "" : "invisible"} aria-hidden={!busy}>{busyLabel}</span>
+      </span>
+    </button>
+  );
+}
+
+/** Asks once more on the same button. Leaving it takes the question back. */
+export function Confirm({ label, sure, busy = false, className = "btn-quiet text-bad", onConfirm }: { label: string; sure: string; busy?: boolean; className?: string; onConfirm: () => void }) {
+  const [isAsking, setIsAsking] = useState(false);
+  return (
+    <button type="button" disabled={busy} aria-busy={busy} className={`${className} ${isAsking ? "border-bad" : ""}`} onBlur={() => setIsAsking(false)} onClick={() => { if (isAsking) onConfirm(); setIsAsking(!isAsking); }}>
+      <span className="stack" aria-live="polite">
+        <span className={isAsking ? "invisible" : ""} aria-hidden={isAsking}>{label}</span>
+        <span className={isAsking ? "" : "invisible"} aria-hidden={!isAsking}>{sure}</span>
       </span>
     </button>
   );
@@ -324,8 +345,8 @@ export function leave(element: HTMLDialogElement) {
   void Promise.race([Promise.allSettled(moving), new Promise((done) => setTimeout(done, 400))]).then(() => element.close());
 }
 
-/** Side panel on a wide screen, bottom sheet on a phone. What is inside closes it with the function it is given, so it always leaves properly. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: (close: () => void) => ReactNode }) {
+/** Side panel on a wide screen, or a window in the middle, and bottom sheet on a phone. What is inside closes it with the function it is given, so it always leaves properly. */
+export function Sheet({ title, onClose, isWindow = false, children }: { title: string; onClose: () => void; isWindow?: boolean; children: (close: () => void) => ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const held = useRef<{ from: number; at: number; time: number } | null>(null);
 
@@ -370,7 +391,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       onClose={(event) => event.target === dialog.current && onClose()}
       onClick={(event) => event.target === dialog.current && close()}
       aria-label={title}
-      className="sheet fixed inset-x-0 top-auto bottom-0 m-0 max-h-[88dvh] w-full max-w-none flex-col overflow-hidden border-t border-line bg-panel text-ink open:flex md:inset-y-0 md:right-0 md:left-auto md:h-dvh md:max-h-none md:w-[27rem] md:border-t-0 md:border-l"
+      className={`sheet fixed inset-x-0 top-auto bottom-0 m-0 w-full max-w-none flex-col overflow-hidden border-t border-line bg-panel text-ink open:flex ${isWindow ? "sheet-window h-[88dvh] max-h-none md:inset-0 md:m-auto md:h-[min(52rem,86dvh)] md:w-[min(62rem,calc(100vw-4rem))] md:rounded-sm md:border" : "max-h-[88dvh] md:inset-y-0 md:right-0 md:left-auto md:h-dvh md:max-h-none md:w-[27rem] md:border-t-0 md:border-l"}`}
     >
       <div className="shrink-0 touch-none px-4 pt-2 select-none md:pt-4" onPointerDown={grab} onPointerMove={drag} onPointerUp={release} onPointerCancel={release}>
         <div aria-hidden className="mx-auto mb-2 h-1 w-10 rounded-full bg-line md:hidden" />

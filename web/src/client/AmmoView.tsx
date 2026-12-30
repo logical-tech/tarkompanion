@@ -35,6 +35,52 @@ function judge(plate: Plate | null, { stopped }: Fight): { text: string; tone: s
   return { text: t("non passa", "does not go through"), tone: "text-bad" };
 }
 
+/** How a round does against a class, from what always goes through to what never does. The filling tells it as well as the colour. */
+const looks = [
+  { most: 1, face: "bg-good text-onbrass", label: t("passa subito", "goes straight through") },
+  { most: 3, face: "bg-good/40 text-ink", label: t("passa quasi subito", "goes through soon") },
+  { most: 9, face: "text-brass inset-ring inset-ring-brass/70", label: t("deve consumarla", "has to wear it down") },
+  { most: Infinity, face: "bg-raised text-muted line-through opacity-70", label: t("non passa", "does not go through") },
+];
+const lookOf = ({ stopped }: Fight) => looks.find(({ most }) => stopped < most) ?? looks[3]!;
+
+/** Penetration at a glance: its number, and the classes of armour it goes through */
+function Piercing({ entry, against }: { entry: Entry; against: number }) {
+  return (
+    <span className="flex min-w-0 items-center gap-3">
+      <span className="w-11 shrink-0 text-center">
+        <span className="block text-2xl leading-none font-semibold tabular-nums">{entry.penetration}</span>
+        <span className="block text-xs leading-tight text-muted">{t("penetr.", "penetr.")}</span>
+      </span>
+      {!entry.explosive && (
+        <span className="grid min-w-0 flex-1 auto-cols-fr grid-flow-col gap-1">
+          {entry.fights.map(({ plate, result }, index) => {
+            if (!plate) return null;
+            const look = lookOf(result);
+            return (
+              <span key={index} className={`grid h-8 max-w-11 place-items-center rounded-xs text-sm font-semibold tabular-nums ${look.face} ${index === against ? "outline-2 outline-offset-1 outline-ink/60" : ""}`}>
+                <span className="sr-only">{t(`Classe ${plate.class}: ${look.label}. `, `Class ${plate.class}: ${look.label}. `)}</span>
+                <span aria-hidden>{plate.class}</span>
+              </span>
+            );
+          })}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Legend() {
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted">
+      <li>{t("Classi di corazza:", "Armour classes:")}</li>
+      {looks.map((look) => (
+        <li key={look.label} className="flex items-center gap-1.5"><span aria-hidden className={`grid size-5 place-items-center rounded-xs text-xs font-semibold ${look.face}`}>4</span>{look.label}</li>
+      ))}
+    </ul>
+  );
+}
+
 function Meter({ label, value, share, strong }: { label: string; value: string; share: number; strong: boolean }) {
   return (
     <div className="min-w-0">
@@ -49,7 +95,7 @@ function Meter({ label, value, share, strong }: { label: string; value: string; 
   );
 }
 
-function RoundRow({ entry, against, isChosen, showCaliber, most, onChoose }: { entry: Entry; against: number; isChosen: boolean; showCaliber: boolean; most: { damage: number; penetration: number }; onChoose: () => void }) {
+function RoundRow({ entry, against, isChosen, showCaliber, most, onChoose }: { entry: Entry; against: number; isChosen: boolean; showCaliber: boolean; most: number; onChoose: () => void }) {
   const { plate, result } = entry.fights[against]!;
   const verdict = judge(plate, result);
   const notes = [
@@ -64,16 +110,16 @@ function RoundRow({ entry, against, isChosen, showCaliber, most, onChoose }: { e
         type="button"
         aria-pressed={isChosen}
         onClick={onChoose}
-        className="grid w-full grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-l-2 border-transparent py-2.5 pr-1 pl-2 text-left @min-[34rem]:pr-3 transition-colors duration-150 hover:bg-raised/60 aria-pressed:border-brass aria-pressed:bg-raised @min-[34rem]:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1.1fr)_8.5rem] @min-[34rem]:gap-x-5"
+        className="grid w-full grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-l-2 border-transparent py-2.5 pr-1 pl-2 text-left @min-[46rem]:pr-3 transition-colors duration-150 hover:bg-raised/60 aria-pressed:border-brass aria-pressed:bg-raised @min-[46rem]:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1.7fr)_8.5rem] @min-[46rem]:gap-x-5"
       >
         <span className="grid size-12 place-items-center border border-line" style={{ backgroundColor: tintOf(entry.item) }}><Icon item={entry.item} className="size-full" /></span>
         <span className="min-w-0">
           <span className="block truncate text-lg leading-tight font-semibold">{entry.item?.shortName ?? "?"}</span>
           <span className="block truncate text-sm text-muted">{notes.join(" · ")}</span>
         </span>
-        <span className="col-span-3 row-start-2 grid grid-cols-2 gap-5 @min-[34rem]:col-span-1 @min-[34rem]:col-start-3 @min-[34rem]:row-start-1">
-          <Meter label={t("Danno", "Damage")} value={entry.pellets > 1 ? `${entry.pellets}×${entry.damage}` : String(entry.damage)} share={total(entry) / most.damage} strong={isChosen} />
-          <Meter label={t("Penetrazione", "Penetration")} value={String(entry.penetration)} share={entry.penetration / most.penetration} strong={isChosen} />
+        <span className="col-span-3 row-start-2 grid grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)] items-center gap-4 @min-[46rem]:col-span-1 @min-[46rem]:col-start-3 @min-[46rem]:row-start-1">
+          <Piercing entry={entry} against={against} />
+          <Meter label={t("Danno", "Damage")} value={entry.pellets > 1 ? `${entry.pellets}×${entry.damage}` : String(entry.damage)} share={total(entry) / most} strong={isChosen} />
         </span>
         <span className="text-right">
           {entry.explosive ? (
@@ -260,7 +306,7 @@ export function AmmoView({ catalog }: { catalog: Items }) {
     .filter((entry) => !onlyOwned || entry.owned > 0)
     .toSorted((a, b) => ranks[order](a) - ranks[order](b) || b.penetration - a.penetration);
   const chosen = shown.find((entry) => entry.id === params.colpo) ?? (isWide ? shown[0] : undefined);
-  const most = { damage: Math.max(1, ...shown.map(total)), penetration: Math.max(60, ...shown.map((entry) => entry.penetration)) };
+  const most = Math.max(1, ...shown.map(total));
 
   const change = (next: Record<string, string>) => go("ammo", { calibro: caliber, ...(params as Record<string, string>), ...next }, true);
   const setAgainst = (index: number) => change({ classe: ["0", ...classes][index] ?? DEFAULT_CLASS });
@@ -321,7 +367,7 @@ export function AmmoView({ catalog }: { catalog: Items }) {
             {onlyOwned && <button type="button" className="btn-quiet text-ink" onClick={() => setOnlyOwned(false)}>{t("Mostra tutti", "Show all")}</button>}
           </Notice>
         ) : (
-          <div className="@container"><ul ref={list} className="relative divide-y divide-line border-y border-line">
+          <div className="@container grid gap-3"><Legend /><ul ref={list} className="relative divide-y divide-line border-y border-line">
             {shown.slice(0, 60).map((entry) => <RoundRow key={entry.id} entry={entry} against={against} isChosen={entry.id === chosen?.id} showCaliber={Boolean(search)} most={most} onChoose={() => change({ colpo: entry.id })} />)}
           </ul></div>
         )}

@@ -125,7 +125,7 @@ public class NeedList(Actions actions, HideoutDesk hideout, TemplateTable templa
         return locale.GetValueOrDefault(key) is { Length: > 0 } text ? text : null;
     }
 
-    private static List<string> GetTargets(QuestCondition condition)
+    internal static List<string> GetTargets(QuestCondition condition)
     {
         return condition.Target switch
         {
@@ -183,27 +183,32 @@ public class NeedList(Actions actions, HideoutDesk hideout, TemplateTable templa
 
     private bool IsGood(Item item, Need need)
     {
-        if (need.FoundInRaid && item.Upd is not { SpawnedInSession: true } || (item.Upd?.Dogtag?.Level ?? 0) < need.MinDogtag)
+        return IsGood(item, need.FoundInRaid, need.MinDogtag, need.Kind == "hideout" ? 0 : need.MinDurability) && (need.Kind != "hideout" || hideout.IsWhole(item));
+    }
+
+    /// <summary>Whether a trader takes this item for an objective that asks for its kind</summary>
+    internal bool IsGood(Item item, QuestCondition condition)
+    {
+        return IsGood(item, condition.OnlyFoundInRaid ?? false, condition.DogtagLevel ?? 0, condition.MinDurability ?? 0);
+    }
+
+    private bool IsGood(Item item, bool foundInRaid, int minDogtag, double minDurability)
+    {
+        if (foundInRaid && item.Upd is not { SpawnedInSession: true } || (item.Upd?.Dogtag?.Level ?? 0) < minDogtag)
         {
             return false;
         }
 
-        if (need.Kind == "hideout")
-        {
-            return hideout.IsWhole(item);
-        }
-
-        if (need.MinDurability <= 0 || item.Upd?.Repairable?.Durability is not { } durability)
+        if (minDurability <= 0 || item.Upd?.Repairable?.Durability is not { } durability)
         {
             return true;
         }
 
         var most = GetProperties(item.Template.ToString())?.MaxDurability ?? 0;
-        return most <= 0 || durability / most * 100 >= need.MinDurability;
+        return most <= 0 || durability / most * 100 >= minDurability;
     }
-
     /// <summary>All that lies in a cell, in the stash or on the character. What is mounted on something cannot be handed over.</summary>
-    private static List<Item> GetOwned(PmcData pmc)
+    internal static List<Item> GetOwned(PmcData pmc)
     {
         var inventory = pmc.Inventory!;
         var children = inventory.Items!.Where(item => item.ParentId is not null).ToLookup(item => item.ParentId!);

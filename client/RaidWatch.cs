@@ -19,12 +19,16 @@ internal class RaidWatch
 {
     private static readonly TimeSpan _pace = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan _exitPace = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan _vitalsPace = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan _retry = TimeSpan.FromSeconds(10);
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
 
     private record Position(string Location, float X, float Y, float Z, float Heading, bool Drawable, float? Progress, List<RaidExit> Exits, List<RaidGroup> Crowd, List<RaidMate> Mates);
 
-    private record PositionAnswer(bool HasMap, List<string>? People, List<FlareLight>? Flares);
+    private record UseCall(string Id, string Item);
+
+    /// <summary>Watched is true while a page of the site shows how this player is, and Use is a medicine chosen there</summary>
+    private record PositionAnswer(bool HasMap, List<string>? People, List<FlareLight>? Flares, bool Watched = false, UseCall? Use = null);
 
     private Task? _drawing;
     private float _progress;
@@ -39,6 +43,8 @@ internal class RaidWatch
     private HashSet<string>? _people;
     private QuestFinder? _quests;
     private Flares? _flares;
+    private readonly RaidVitals _vitals = new();
+    private DateTime _nextVitals;
 
     public async Task Run(CancellationToken stop)
     {
@@ -124,10 +130,21 @@ internal class RaidWatch
                 if (GetRaid() is var (now, me) && now.LocationId == location)
                 {
                     _flares?.Show(now, answer?.Flares ?? [], stop);
-                    if (_quests is not null)
+                    if (answer?.Use is { } use)
                     {
-                        await _quests.Look(now, me, stop);
+                        using var used = await Send("/webfleagame/used", JsonContent.Create(new { use.Id, Error = UseMed(me, use.Item) }, options: _json), stop);
                     }
+
+                    if (answer is { Watched: true } && DateTime.UtcNow >= _nextVitals)
+                    {
+                        _nextVitals = DateTime.UtcNow + _vitalsPace;
+                        await SendVitals(stop);
+                    }
+                }
+
+                if (_quests is not null && GetRaid() is var (level, own) && level.LocationId == location)
+                {
+                    await _quests.Look(level, own, stop);
                 }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
@@ -143,6 +160,30 @@ internal class RaidWatch
 
                 await Task.Delay(5000, CancellationToken.None);
             }
+        }
+    }
+
+    private static string? UseMed(Player player, string itemId)
+    {
+        try
+        {
+            var error = MedUse.Start(player, itemId);
+            Plugin.Logger.LogInfo($"medicine from the site: {error ?? "started"}");
+            return error;
+        }
+        catch (Exception exception)
+        {
+            Plugin.Logger.LogWarning($"medicine not used: {exception}");
+            return "refused";
+        }
+    }
+
+    private async Task SendVitals(CancellationToken stop)
+    {
+        // Whatever was awaited before, the raid may be over
+        if (GetRaid() is var (_, player))
+        {
+            using var response = await Send("/webfleagame/vitals", JsonContent.Create(_vitals.Read(player), options: _json), stop);
         }
     }
 
@@ -215,7 +256,7 @@ internal class RaidWatch
         }
 
         var world = Singleton<GameWorld>.Instance;
-        if (world == null || world.TryCast<HideoutGameWorld>() is not null || string.IsNullOrEmpty(world.LocationId))
+        if (world == null || Plugin.IsHideout(world) || string.IsNullOrEmpty(world.LocationId))
         {
             return null;
         }

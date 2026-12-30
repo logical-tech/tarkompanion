@@ -166,6 +166,14 @@ public class LoadingStore
         }
     }
 
+    public bool IsLoading(MongoId profileId)
+    {
+        lock (_lock)
+        {
+            return _current.TryGetValue(profileId.ToString(), out var current) && current.State.Phase != "raid" && DateTime.UtcNow - current.Time < _silence;
+        }
+    }
+
     /// <summary>All loadings under way. Holds the answer until there is something newer than the version given.</summary>
     public async Task<object> Wait(int after, CancellationToken cancellationToken)
     {

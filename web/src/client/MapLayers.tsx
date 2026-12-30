@@ -6,17 +6,17 @@ import { Choice } from "./ui.tsx";
 
 export type QuestStyle = "exact" | "area";
 /** What the map shows. It stays in this browser, so each screen can have its own. */
-export type Layers = { me: boolean; mates: boolean; quests: boolean; questStyle: QuestStyle };
+export type Layers = { me: boolean; mates: boolean; quests: boolean; route: boolean; questStyle: QuestStyle };
 
-const usual: Layers = { me: true, mates: true, quests: true, questStyle: "exact" };
+const usual: Layers = { me: true, mates: true, quests: true, route: true, questStyle: "exact" };
 const key = "map-layers";
 
 export function useLayers() {
   const [layers, setLayers] = useState<Layers>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(key) ?? "{}") as Partial<Layers> | null;
-      const read = (name: "me" | "mates" | "quests") => (typeof saved?.[name] === "boolean" ? saved[name] : usual[name]);
-      return { me: read("me"), mates: read("mates"), quests: read("quests"), questStyle: saved?.questStyle === "area" ? "area" : "exact" };
+      const read = (name: "me" | "mates" | "quests" | "route") => (typeof saved?.[name] === "boolean" ? saved[name] : usual[name]);
+      return { me: read("me"), mates: read("mates"), quests: read("quests"), route: read("route"), questStyle: saved?.questStyle === "area" ? "area" : "exact" };
     } catch {
       return usual;
     }
@@ -47,12 +47,12 @@ function Switch({ label, hint, color, isOn, onChange }: { label: string; hint: s
   );
 }
 
-export const colors = { me: "#ffd166", mates: "#5ee0c0", quests: "#dba8ff", flare: "#ff6a5a" };
+export const colors = { me: "#ffd166", mates: "#5ee0c0", quests: "#dba8ff", flare: "#ff6a5a", route: "#f4f1e4" };
 
-/** Mates is null when the game does not tell about them */
-export function LayerMenu({ layers, mates, quests, onChange }: { layers: Layers; mates: number | null; quests: number; onChange: (part: Partial<Layers>) => void }) {
+/** Mates is null when the game does not tell about them. Outside a raid there is nobody to show. */
+export function LayerMenu({ layers, isLive, mates, quests, stops, onChange }: { layers: Layers; isLive: boolean; mates: number | null; quests: number; stops: number; onChange: (part: Partial<Layers>) => void }) {
   const { isOpen, setIsOpen, box, button, onBlur } = useDropdown();
-  const hidden = [layers.me, layers.mates, layers.quests].filter((isOn) => !isOn).length;
+  const hidden = [...(isLive ? [layers.me, layers.mates] : []), layers.quests, layers.route].filter((isOn) => !isOn).length;
   return (
     <div ref={box} className="relative ml-auto shrink-0" onBlur={onBlur}>
       <button ref={button} type="button" aria-expanded={isOpen} className="btn-quiet flex items-center gap-2 aria-expanded:bg-raised" onClick={() => setIsOpen(!isOpen)}>
@@ -61,6 +61,7 @@ export function LayerMenu({ layers, mates, quests, onChange }: { layers: Layers;
         {hidden > 0 && <span className="text-sm text-muted">{hidden === 1 ? t("1 nascosto", "1 hidden") : t(`${hidden} nascosti`, `${hidden} hidden`)}</span>}
       </button>
       <div data-open={isOpen || undefined} inert={!isOpen} className="menu absolute top-full right-0 z-30 mt-2 grid w-80 max-w-[calc(100vw-2rem)] gap-1 rounded-sm border border-line bg-panel p-4 shadow-lg shadow-black/60">
+        {isLive && (<>
         <Switch
           label={t("La tua posizione", "Your position")}
           hint={layers.me ? t("La mappa può seguirti", "The map can follow you") : t("La mappa resta ferma", "The map stays still")}
@@ -81,9 +82,17 @@ export function LayerMenu({ layers, mates, quests, onChange }: { layers: Layers;
           isOn={layers.mates}
           onChange={(isOn) => onChange({ mates: isOn })}
         />
+        </>)}
+        <Switch
+          label={t("Percorso", "Route")}
+          hint={stops === 0 ? t("Nessuna tappa su questa mappa", "No stops on this map") : stops === 1 ? t("1 tappa", "1 stop") : t(`${stops} tappe`, `${stops} stops`)}
+          color={colors.route}
+          isOn={layers.route}
+          onChange={(route) => onChange({ route })}
+        />
         <Switch
           label={t("Obiettivi delle quest", "Quest objectives")}
-          hint={quests === 0 ? t("Nessuno da mostrare in questa raid", "None to show in this raid") : quests === 1 ? t("1 da fare qui", "1 to do here") : t(`${quests} da fare qui`, `${quests} to do here`)}
+          hint={quests === 0 ? t("Nessuno da mostrare qui", "None to show here") : quests === 1 ? t("1 da fare qui", "1 to do here") : t(`${quests} da fare qui`, `${quests} to do here`)}
           color={colors.quests}
           isOn={layers.quests}
           onChange={(isOn) => onChange({ quests: isOn })}

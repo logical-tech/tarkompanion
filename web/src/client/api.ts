@@ -4,8 +4,11 @@ import { createAuthClient } from "better-auth/react";
 import { useEffect, useMemo, useState } from "react";
 import type {
   ActionResult,
+  AdminData,
   Actions,
   AmmoTable,
+  AtlasList,
+  AtlasPlace,
   Catalog,
   CatalogItem,
   Category,
@@ -13,6 +16,7 @@ import type {
   HideoutPlan,
   HideoutState,
   ItemNeed,
+  KitAim, KitDetail, KitQuiet, Kits, KitSetRoom, KitState, KitStyle,
   LinkableProfile,
   LiveEvent,
   LiveNews,
@@ -20,10 +24,16 @@ import type {
   Mail,
   Me,
   Quote,
+  PlanStop,
   PlayerStats,
+  Quest,
+  QuestList,
   QuestObjective,
   Raid,
+  RaidVitals,
+  RosterProfile,
   Stash,
+  StoryProgress,
   Fit,
   MountOption,
   TradeActions,
@@ -48,7 +58,12 @@ const messages: Record<string, string> = {
   spt_offline: t("Il server SPT non risponde. Controlla che sia acceso.", "The SPT server is not answering. Check that it is running."),
   signed_out: t("Sessione scaduta: accedi di nuovo.", "Your session has expired: sign in again."),
   taken: t("Questo profilo è già collegato a un altro account.", "This profile is already linked to another account."),
-  already_linked: t("Il tuo account è già collegato a un profilo.", "Your account is already linked to a profile."),
+  not_admin: t("Questa parte è solo per l'amministratore.", "This part is only for the administrator."),
+  no_user: t("Questo account non esiste più.", "This account no longer exists."),
+  is_admin: t("L'amministratore si cambia solo nel file tarkompanion.json.", "The administrator is changed only in the file tarkompanion.json."),
+  bad_name: t("Il nome deve avere da 3 a 24 caratteri: lettere, numeri, punti e trattini bassi.", "The name needs 3 to 24 characters: letters, numbers, dots and underscores."),
+  bad_password: t("La password deve avere da 8 a 128 caratteri.", "The password needs 8 to 128 characters."),
+  name_taken: t("Questo nome è già in uso.", "This name is already taken."),
   wait: t("Aspetta mezzo minuto prima di chiedere un altro codice.", "Wait half a minute before asking for another code."),
   unknown_profile: t("Questo profilo non esiste più sul server.", "This profile no longer exists on the server."),
   expired: t("Codice scaduto o provato troppe volte. Chiedine uno nuovo.", "The code has expired or was tried too many times. Ask for a new one."),
@@ -104,7 +119,16 @@ const messages: Record<string, string> = {
   not_running: t("Questa produzione non c'è più.", "This craft is gone."),
   not_ready: t("Non è ancora pronta.", "It is not ready yet."),
   no_slot: t("Non ci sono posti liberi.", "There are no free slots."),
+  quest_gone: t("Questa quest non è più disponibile così com'era. L'elenco è stato aggiornato.", "This quest is no longer as it was. The list has been updated."),
+  quest_in_game: t("Questa quest va avanti solo parlando con il mercante nel gioco.", "This quest only goes on by talking to the trader in game."),
+  quest_unfinished: t("Manca ancora qualche obiettivo.", "Some objectives are still missing."),
+  objective_closed: t("Questo obiettivo non accetta più oggetti.", "This objective does not take items any more."),
+  kit_changed: t("Prezzi o pezzi sono cambiati mentre guardavi. Non ho comprato niente: controlla di nuovo e riprova.", "Prices or parts changed while you were looking. Nothing was bought: check again and retry."),
   not_in_raid: t("Non sei più in raid.", "You are no longer in raid."),
+  med_gone: t("Non ce l'hai più con te.", "You no longer carry it."),
+  hands_busy: t("Hai le mani occupate: aspetta che finisca e riprova.", "Your hands are busy: wait until you are done and try again."),
+  not_needed: t("Ora non servirebbe a niente: il gioco non te lo fa usare.", "It would do nothing now: the game does not let you use it."),
+  raid_silent: t("Tarkov non ha risposto. Guarda nel gioco se l'ha usato, prima di riprovare.", "Tarkov did not answer. Look in the game whether it was used before you try again."),
   refused: t("SPT ha rifiutato l'operazione. Non è cambiato niente.", "SPT refused the operation. Nothing has changed."),
 };
 
@@ -127,7 +151,8 @@ export const reason = (code: string, detail: number | null = null): string =>
   (code.startsWith("conflict:") && (conflictWith(code.slice(9)) || messages.conflict)) ||
   (detail !== null && detailed[code]?.(detail)) || messages[code] || t("Qualcosa è andato storto. Riprova.", "Something went wrong. Try again.");
 
-export const explain = (error: unknown) => (error instanceof ApiError ? reason(error.code, error.detail) : reason(""));
+/** The code is for what has no error of its own */
+export const explain = (error: unknown, code = "") => (error instanceof ApiError ? reason(error.code, error.detail) : reason(code));
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(
@@ -142,7 +167,17 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const startLink = (profileId: string) => call("/api/link/start", { profileId });
+export const claimLink = (profileId: string) => call("/api/link/claim", { profileId });
 export const confirmLink = (code: string) => call("/api/link/confirm", { code });
+
+export const useOwnProfile = (profileId: string) => call("/api/profile/use", { profileId });
+export const unlinkProfile = (profileId: string) => call("/api/profile/unlink", { profileId });
+export const adminAct = {
+  create: (body: { username: string; password: string }) => call("/api/admin/create", body),
+  password: (body: { userId: string; password: string }) => call("/api/admin/password", body),
+  remove: (body: { userId: string }) => call("/api/admin/remove", body),
+  assign: (body: { profileId: string; userId: string | null }) => call("/api/admin/assign", body),
+};
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -153,7 +188,17 @@ export const queryClient = new QueryClient({
   },
 });
 
-export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => call<Me>("/api/me") });
+/** News of a change can get lost, above all on a phone that was asleep. While the page is held back it asks more often. */
+export const useMe = () =>
+  useQuery({
+    queryKey: ["me"],
+    queryFn: () => call<Me>("/api/me"),
+    refetchInterval: ({ state: { data } }) => (data && (data.awaited || !data.sptOnline || data.profile?.blocked) ? 4000 : 30_000),
+  });
+/** Profiles come from the launcher and accounts from other pages, without any news */
+export const useAdmin = () => useQuery({ queryKey: ["admin"], queryFn: () => call<AdminData>("/api/admin"), refetchInterval: 5000 });
+/** Somebody may be making one in the launcher right now */
+export const useNewcomers = () => useQuery({ queryKey: ["newcomers"], queryFn: () => call<RosterProfile[]>("/api/newcomers"), refetchInterval: 3000 });
 export const useProfiles = () =>
   useQuery({ queryKey: ["profiles"], queryFn: () => call<LinkableProfile[]>("/api/profiles") });
 /** Raids end and counters grow without any news from the server, so it is read again while it is on screen */
@@ -190,19 +235,92 @@ export const useAct = <K extends keyof Actions>(name: K) => {
     onSettled: () =>
       queryClient.isMutating({ mutationKey: ["act"] }) > 1
         ? undefined
-        : Promise.all(["stash", "fits", "options", "flea", "quote", "mail", "hideout", "needs"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
+        : Promise.all(["stash", "fits", "options", "flea", "quote", "mail", "hideout", "needs", "quests", "atlas", "kits", "story"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
   });
   /** Unlike the callbacks of mutate, this one also runs when the item is gone and its panel with it */
   const run = (body: Actions[K], onDone: (result: ActionResult) => void) => void mutation.mutateAsync(body).then(onDone, () => {});
   return { ...mutation, run };
 };
 
+/** SPT takes a while for each quest, so many are sent a group at a time. Counts those done, also when a later group is refused. */
+const QUEST_GROUP = 100;
+export function useManyQuests(name: "questacceptall" | "questcompleteall") {
+  const [done, setDone] = useState(0);
+  const act = useAct(name);
+  const [isRunning, setIsRunning] = useState(false);
+  const run = async (questIds: string[], onDone: (done: number) => void) => {
+    let count = 0;
+    setDone(0);
+    setIsRunning(true);
+    try {
+      for (let start = 0, tries = 0; start < questIds.length; ) {
+        try {
+          count += (await act.mutateAsync({ questIds: questIds.slice(start, start + QUEST_GROUP) })).done ?? 0;
+          setDone(count);
+          start += QUEST_GROUP;
+          tries = 0;
+        } catch (error) {
+          // An open game reads its profile again after each group, and does not answer meanwhile
+          const isBusy = start > 0 && error instanceof ApiError && ["game_silent", "game_open"].includes(error.code);
+          if (!isBusy || ++tries > 4) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+        }
+      }
+    } catch {
+      // The page shows it
+    } finally {
+      setIsRunning(false);
+    }
+    if (count) onDone(count);
+  };
+  return { run, done, isRunning, error: isRunning ? null : act.error, reset: act.reset };
+}
+
 export const useMail = () => useQuery({ queryKey: ["mail"], queryFn: () => call<Mail[]>("/api/mail") });
 export const useHideoutPlan = () =>
   useQuery({ queryKey: ["hideoutPlan"], queryFn: () => call<HideoutPlan>("/api/hideout/plan"), staleTime: Infinity });
 export const useAmmo = () => useQuery({ queryKey: ["ammo"], queryFn: () => call<AmmoTable>("/api/ammo"), staleTime: Infinity });
+/** Working out all the builds takes SPT a second or two */
+export const useKits = (state: KitState, aim: KitAim, quiet: KitQuiet) =>
+  useQuery({ queryKey: ["kits", state, aim, quiet], queryFn: () => call<Kits>(`/api/kits?${new URLSearchParams({ state, aim, quiet })}`), staleTime: 60_000, placeholderData: keepPreviousData });
+/** One weapon with a certain sight and certain magazines, and all those it takes */
+export const useKit = (weapon: string | null, style: KitStyle, state: KitState, aim: KitAim, quiet: KitQuiet, magazine: string, count: string) =>
+  useQuery({
+    queryKey: ["kits", state, aim, quiet, weapon, style, magazine, count],
+    queryFn: () => call<KitDetail>(`/api/kits?${new URLSearchParams({ state, aim, quiet, weapon: weapon!, style, magazine, count })}`),
+    enabled: weapon !== null,
+    staleTime: 60_000,
+    // Another sight on the same weapon: the list of sights stays while the new build comes
+    placeholderData: (before, query) => (query?.queryKey[4] === weapon && query.queryKey[5] === style && query.queryKey[1] === state && query.queryKey[3] === quiet ? before : undefined),
+  });
+/** Whether the game has drawn a picture, or is still at it. It is asked again as long as it is. */
+export function useDrawn(name: string | null) {
+  const { data, isError } = useQuery({
+    queryKey: ["looks", name],
+    queryFn: () => call<{ drawn: boolean; drawing: boolean }>(`/api/looks/${name}/state`),
+    enabled: name !== null,
+    refetchInterval: (query) => (query.state.data && (query.state.data.drawn || !query.state.data.drawing) ? false : 1000),
+  });
+  return { isDrawn: data?.drawn ?? false, isDrawing: name !== null && !isError && (!data || (data.drawing && !data.drawn)) };
+}
+/** The set with a rig for the spare magazines */
+export const useKitSet = (isOn: boolean, state: KitState, key: string, magazine: string, count: number) =>
+  useQuery({
+    queryKey: ["kits", "set", state, key, magazine, count],
+    queryFn: () => call<KitSetRoom>(`/api/kitset?${new URLSearchParams({ state, key, magazine, count: String(count) })}`),
+    enabled: isOn,
+    staleTime: 60_000,
+    placeholderData: (before, query) => (query?.queryKey[2] === state && query.queryKey[3] === key ? before : undefined),
+  });
+export const useStory = () => useQuery({ queryKey: ["story"], queryFn: () => call<StoryProgress>("/api/story"), refetchInterval: 15_000 });
 /** Changes to the stash are told at once. What only moves a quest forward is not, so it is also read now and then. */
 export const useNeeds = () => useQuery({ queryKey: ["needs"], queryFn: () => call<ItemNeed[]>("/api/needs"), refetchInterval: 10_000 });
+/** The game moves quests forward by itself, so they are read again now and then */
+export const useQuests = () => useQuery({ queryKey: ["quests"], queryFn: () => call<QuestList>("/api/quests"), refetchInterval: 10_000 });
+/** What is known right now, for who has to compare it with what comes next */
+export const readQuests = () => queryClient.getQueryData<QuestList>(["quests"]);
+export const useQuest = (id: string | null) =>
+  useQuery({ queryKey: ["quests", id], queryFn: () => call<Quest>(`/api/quests/${id}`), enabled: id !== null, refetchInterval: 10_000 });
 /** Read again when something should be ready, and now and then because fuel and progress go on by themselves */
 export const useHideout = (isOpen: boolean) =>
   useQuery({
@@ -224,9 +342,49 @@ export const useRaid = () =>
     staleTime: 0,
     refetchInterval: (query) => (query.state.data?.position ? 250 : 3000),
   });
+/** The game only sends it while somebody asks */
+export const useVitals = () =>
+  useQuery({ queryKey: ["vitals"], queryFn: () => call<RaidVitals | null>("/api/raid/vitals"), staleTime: 0, refetchInterval: 500 });
+/** Use something on oneself in the game, by the id of the item */
+export const useMed = () =>
+  useMutation({ mutationFn: (item: string) => call<{ ok: true }>("/api/raid/use", { item }), onSettled: () => queryClient.invalidateQueries({ queryKey: ["vitals"] }) });
 /** The game looks at them every three seconds */
-export const useRaidQuests = () =>
-  useQuery({ queryKey: ["raidQuests"], queryFn: () => call<QuestObjective[]>("/api/raid/quests"), staleTime: 0, refetchInterval: 3000 });
+export const useRaidQuests = (enabled: boolean) =>
+  useQuery({ queryKey: ["raidQuests"], queryFn: () => call<QuestObjective[]>("/api/raid/quests"), staleTime: 0, refetchInterval: 3000, enabled });
+/** The first time the server needs some seconds to read all the maps */
+export const useAtlas = () =>
+  useQuery({ queryKey: ["atlas"], queryFn: () => call<AtlasList>("/api/atlas"), refetchInterval: (query) => (query.state.data?.complete === false ? 1500 : 30_000) });
+export const useAtlasPlace = (name: string | null, isLive: boolean) =>
+  useQuery({
+    queryKey: ["atlas", name],
+    queryFn: () => call<AtlasPlace>(`/api/atlas/${name}`),
+    enabled: name !== null,
+    refetchInterval: (query) => (query.state.data?.complete === false ? 1500 : isLive ? 3000 : 15_000),
+  });
+export const useSketch = (name: string) => useQuery({ queryKey: ["sketch", name], queryFn: () => call<number[]>(`/api/sketches/${name}`), staleTime: Infinity });
+
+const noStops: PlanStop[] = [];
+/** The stops of a map, the same on every device of the account. A change shows at once and is saved behind it. */
+export function usePlan(place: string | null) {
+  const key = ["plan", place];
+  const query = useQuery({ queryKey: key, queryFn: () => call<PlanStop[]>(`/api/plans/${place}`), enabled: place !== null });
+  const mutation = useMutation({
+    mutationKey: ["plan"],
+    // One after the other, or an older plan could be saved last
+    scope: { id: "plan" },
+    mutationFn: (stops: PlanStop[]) => call<{ ok: true }>(`/api/plans/${place}`, { stops }),
+    onSettled: () => (queryClient.isMutating({ mutationKey: ["plan"] }) > 1 ? undefined : queryClient.invalidateQueries({ queryKey: ["plan"] })),
+  });
+  const save = (stops: PlanStop[]) => {
+    // Put back by default, what was there before the reading would undo this change
+    void queryClient.cancelQueries({ queryKey: key }, { revert: false });
+    queryClient.setQueryData(key, stops);
+    mutation.mutate(stops);
+  };
+  /** The stops as they are now: two quick taps can come before the page is drawn again */
+  const read = () => queryClient.getQueryData<PlanStop[]>(key) ?? noStops;
+  return { stops: query.data ?? noStops, isReady: query.isSuccess, error: mutation.error ?? query.error, read, save };
+}
 export const useFlare = () => useMutation({ mutationFn: (point: { x: number; z: number; floor: number }) => call<{ ok: true }>("/api/raid/flare", point) });
 /** Kept up to date by the server, see useLive */
 export const useLoading = () => useQuery({ queryKey: ["loading"], queryFn: () => call<Loading | null>("/api/loading"), staleTime: Infinity });
@@ -258,11 +416,12 @@ export function useCatalog() {
 
 const affected: Record<LiveEvent, string[]> = {
   profiles: ["me", "profiles", "players", "trades"],
-  stash: ["stash", "fits", "options", "quote", "hideout", "needs"],
+  stash: ["stash", "fits", "options", "quote", "hideout", "needs", "quests", "atlas", "kits", "story"],
   flea: ["flea"],
   mail: ["mail"],
   trades: ["trades"],
-  spt: ["me", "profiles", "players", "stash", "flea", "mail", "trades", "catalog", "hideout", "hideoutPlan", "ammo", "needs"],
+  plans: ["plan"],
+  spt: ["me", "profiles", "players", "stash", "flea", "mail", "trades", "catalog", "hideout", "hideoutPlan", "ammo", "needs", "quests", "atlas", "sketch"],
 };
 
 /** A page left open while the site was updated still runs the old code, which may not understand the new data */
@@ -297,6 +456,7 @@ export function useLive() {
         }
         for (const key of affected[message.data as LiveEvent] ?? []) {
           // The page already shows the change under way, and reads everything again when it is done
+          if (key === "plan" && queryClient.isMutating({ mutationKey: ["plan"] })) continue;
           if ((key === "stash" || key === "hideout") && queryClient.isMutating({ mutationKey: ["act"] })) continue;
           void queryClient.invalidateQueries({ queryKey: [key] });
         }
@@ -310,8 +470,27 @@ export function useLive() {
     };
     open();
 
+    // A phone that was asleep comes back with a dead connection, and with what it knew before
+    let hiddenAt = 0;
+    const onShow = () => {
+      if (document.hidden) {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (socket?.readyState === WebSocket.CLOSED) {
+        clearTimeout(timer);
+        open();
+      } else if (Date.now() - hiddenAt > 30_000) {
+        // It may only look alive: closing it opens a new one, and everything is read again
+        socket?.close();
+      }
+      void queryClient.invalidateQueries({ queryKey: ["me"] });
+    };
+    document.addEventListener("visibilitychange", onShow);
+
     return () => {
       closed = true;
+      document.removeEventListener("visibilitychange", onShow);
       clearTimeout(timer);
       socket?.close();
     };

@@ -122,7 +122,7 @@ function Details(props: {
       ) : (
         <>
           {onUp && <button type="button" className="btn-quiet flex items-center gap-1.5 justify-self-start pl-2" onClick={onUp}><Glyph name="back" />{isPlaced ? t("Torna al contenitore", "Back to the container") : t("Torna all'oggetto intero", "Back to the whole item")}</button>}
-          <Portrait item={entry} />
+          <Portrait item={entry} look={item.look} />
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
             {facts.map(([label, value]) => (
               <div key={label} className="contents">

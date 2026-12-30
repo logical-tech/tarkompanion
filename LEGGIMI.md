@@ -31,6 +31,8 @@ Se SPT non è in `C:\spt\SPT_Runtime`, imposta la variabile `SPT_DIR`. Le altre 
 - I regali si possono fare a qualunque profilo del server. Per gli scambi l'altro deve avere un account sul sito.
 - Per spostare: trascina, anche dentro e fuori dai contenitori. Su PC `R` ruota ed `Esc` annulla; sul telefono tieni premuto l'oggetto finché vibra. Oppure apri l'oggetto e premi "Sposta".
 - **Tema**: Classico oppure OLED (nero vero, colori più morbidi), dal pulsante in alto a destra. Resta su quel dispositivo.
+- **Più profili**: un account può avere più profili di gioco. Dal pulsante in alto a destra si passa dall'uno all'altro, e con "Aggiungi o gestisci" si collegano e si scollegano. Il profilo in uso si ricorda per ogni browser.
+- **Sezioni**: di lato o in alto, dallo stesso menu. Quelle di lato spariscono del tutto con il pulsante in alto a sinistra. Sul telefono restano in basso.
 - **Classifica**: tutti i giocatori del server, anche senza account sul sito, ordinati per livello, raid, uccisioni, patrimonio e altro. I numeri sono quelli che il gioco salva nel profilo e contano le raid da PMC. Il patrimonio è tutto quello che uno possiede, a prezzi di listino, e lo vedono tutti.
 - **Caricamento della raid**: quando il gioco comincia a caricare, sul sito si apre da solo un popup con il tempo che manca, e all'inizio dice IN RAID. Serve la mod `client/` 0.9.0. Il gioco non sa quanto manca: è una stima sul caricamento precedente della stessa mappa (o dell'ultima giocata, se è nuova), quindi il primo in assoluto mostra solo il tempo trascorso. I tempi sono in `user\mods\Tarkompanion\loadings`.
 
@@ -64,6 +66,40 @@ Accanto allo stash (sul telefono, nella scheda Equipaggiamento) c'è quello che 
 - SPT accetta qualunque spostamento, quindi compatibilità, conflitti e ingombro li controlla la mod, in `mod/Gear.cs`. Le protezioni cucite, le tasche e la piastrina non si tolgono. Il calcio si piega solo nel gioco.
 - Con Tarkov aperto serve la mod `client/` 0.11.0.
 
+## Quest
+
+La pagina Quest elenca le quest di ogni mercante con testo, obiettivi e ricompense. Da lì si accettano, si consegnano gli oggetti, si completano, si ritentano quelle fallite che lo permettono e si cambiano le giornaliere e le settimanali.
+
+- **Completa tutte** chiude in un colpo le quest pronte, tranne quelle che ne escludono altre. **Accetta tutte** prende quelle in attesa, tranne giornaliere e settimanali.
+- Le regole sono quelle di SPT (livello, reputazione, quest precedenti, attese), in `mod/Quests.cs`. Gli oggetti delle ricompense arrivano per posta.
+- Premendo "Consegna" scegli tu quali oggetti dare. Quello che è montato su un oggetto va via con lui, ed è scritto.
+- Quello che si fa in raid si fa solo in raid: la pagina mostra a che punto sei.
+- Restano solo nel gioco: le quest che vanno avanti con un dialogo (Lightkeeper, autista del BTR) e le armi da assemblare per il Meccanico.
+- Con Tarkov aperto, dopo ogni azione il gioco rilegge il profilo: può volerci qualche secondo.
+
+## Storia
+
+I dieci capitoli della storia e i quattro finali, con i passi per arrivarci, le scelte che ne chiudono altri, le prove da consegnare e a che punto è il tuo personaggio. Come va a finire si legge solo aprendo la voce "spoiler".
+
+- I testi sono in `web/src/client/storyText.ts`, lo stato del profilo arriva da `mod/Story.cs`. A SPT 5.0 mancano alcuni compiti, quindi qualche passo può andare diversamente.
+
+## Kits
+
+Le build migliori di ogni arma e quattro equipaggiamenti completi, da comprare e montare con un clic.
+
+- Non sono liste copiate: le calcola `mod/Gunsmith.cs` dai numeri dell'SPT installato, usando solo quello che trader e flea ti vendono in quel momento, in denaro. Niente baratti.
+- "Solo nuove" compra soltanto armi, piastre e medicinali alla durabilità massima di fabbrica. "Anche usate buone" accetta anche l'usato con almeno l'85%, e nell'elenco dei pezzi dice quanto è usato.
+- Su ogni arma con un attacco adatto finisce anche un laser con torcia, o in mancanza un laser o una torcia. Il gioco non dice quale dispositivo è meglio: la graduatoria è nostra (`_devices` in `mod/Gunsmith.cs`).
+- Si filtra per calibro, tipo di arma, mirino (punto rosso o ottica) e silenziata sì o no. Nel dettaglio si sceglie il mirino preciso tra quelli in vendita che si montano su quella build.
+- Armi e mirini si scelgono da una finestra con le immagini. Quella delle armi ha gli stessi filtri della scheda Armi. Di ogni arma si vedono modalità di fuoco, cadenza, rinculo, peso, distanza efficace, danno e penetrazione.
+- La build fatta nella scheda Armi resta quando passi a Equipaggiamento completo, dove la voce "La tua build" la usa. Tutto è nell'indirizzo della pagina.
+- Nel completo si sceglie anche lo zaino, per grandezza, ergonomia, velocità, peso o prezzo. Con "Nessuno" resta quello che indossi.
+- Si sceglie il caricatore, con la sua capienza, e quanti averne (fino a 10). Quelli di scorta vanno nel tattico, e nello zaino solo se lo permetti: nel completo il tattico viene scelto in modo che ci stiano.
+- Nelle immagini delle armi il mirino montato si vede nell'angolo. Nello stash e addosso le armi hanno invece l'icona del gioco, con tutti gli accessori: compare dopo che il gioco l'ha mostrata almeno una volta.
+- Con il gioco aperto (menu o rifugio, mai in raid) il gioco disegna da solo le icone che mancano: prima la build che stai guardando in Kits, poi le armi dello stash. Restano nella cartella `looks` della mod. Si spegne dal file di configurazione della mod client: `Pictures`, `DrawForTheSite`.
+- Prima di comprare il server rifà i conti: se prezzi o pezzi sono cambiati non compra niente e lo dice.
+- Equipaggiando, quello che indossi va nello stash così com'è. I pezzi di serie avanzati restano nello stash.
+- L'ordine "Le migliori" è una stima nostra: tempo per uccidere contro classe 5, corretto con rinculo ed ergonomia.
 ## Rifugio
 
 Dalla pagina Rifugio si accende e spegne il generatore, si avviano e ritirano le produzioni (anche Cassa degli Scav, acqua e bitcoin), si mettono e tolgono taniche, filtri e schede video, e si costruiscono o migliorano le aree.
@@ -80,6 +116,8 @@ Dalla pagina Rifugio si accende e spegne il generatore, si avviano e ritirano le
 
 La pagina Mappa mostra dove sei durante la raid, solo sul sito: nel gioco compaiono solo i flare. Serve la mod `client/`.
 
+- Fuori dalla raid si può guardare qualunque mappa. Finché nessuno ci ha giocato è uno schizzo ricavato dai posti del loot; zone delle quest e uscite compaiono dopo la prima raid lì (`mod/Atlas.cs`).
+- Con Pianifica si disegna un percorso toccando quest, uscite o punti qualsiasi. Resta salvato sul server per profilo e mappa, quindi lo ritrovi in raid anche dal telefono.
 - La prima volta che qualcuno gioca una zona, il suo gioco disegna la mappa e la manda al server. Da lì in poi è pronta per tutti.
 - Le mappe sono in `user\mods\Tarkompanion\maps`. Per ridisegnarne una, a server spento cancella i suoi due file (`.png` e `.json`).
 - Factory e The Lab hanno una mappa per piano, e Ground Zero ha anche i sotterranei: il sito segue il tuo piano, oppure ne scegli un altro. Le altezze sono in `client/Map/IndoorLevel.cs` e `client/Map/Basement.cs`. Le altre mappe all'aperto mostrano solo la vista dall'alto. Manca solo Icebreaker. Se cambi il disegno, alza `Version` in `LevelMap.cs` e in `mod/Maps.cs`: le mappe vecchie vengono rifatte.
@@ -90,6 +128,8 @@ La pagina Mappa mostra dove sei durante la raid, solo sul sito: nel gioco compai
 - Con il pulsante Flare acceso, ogni tocco sulla mappa alza lì per 5 secondi un raggio rosso verso il cielo, nel gioco di tutti quelli che sono nella stessa raid, avversari compresi. Trascinare muove ancora la mappa. Ognuno ha un flare alla volta: il nuovo spegne il vecchio. Il server lo passa ai giochi (`mod/Flares.cs`) e ognuno lo disegna da sé (`client/Flares.cs`), senza usare Fika. Parte dalla cosa più alta in quel punto, quindi anche da un tetto; nelle mappe a piani, dal pavimento del piano scelto. Attraverso i muri si vede appena. Serve la mod `client/` 0.13.0.
 - Il pulsante Mostra accende e spegne la tua posizione, gli altri giocatori e gli obiettivi, e sceglie tra punto preciso e area circa: un cerchio di 45 metri di raggio (14 al chiuso) con il posto dentro, ma non al centro. Le scelte restano nel browser. Senza la tua posizione la mappa resta ferma, per non far capire dove sei.
 - I nomi delle zone sono in `web/src/client/places.ts` e vengono da [tarkov.dev](https://github.com/the-hideout/tarkov-dev), licenza MIT. Per The Labyrinth, Icebreaker e Terminal non ce ne sono.
+- In raid, il pulsante Operativa accanto al nome della mappa mostra tutto insieme: salute per parte del corpo, energia e idratazione, effetti a favore e contro con il tempo che manca, cure, stims, cibo, armi e caricatori con i colpi, e la mappa in piccolo. La scelta resta nel browser. Serve la mod `client/` 0.22.0.
+- Con un doppio clic (o doppio tocco) su una cura il gioco la usa davvero, come con "Usa" nell'inventario: sceglie lui la parte del corpo, con la sua animazione e i suoi tempi. Se non serve o hai le mani occupate, il sito lo dice. Il gioco legge questi dati solo mentre qualcuno guarda la pagina (`mod/Vitals.cs`, `client/RaidVitals.cs`, `client/MedUse.cs`).
 - I punti segnati a mano restano nel browser dove li hai messi.
 - L'idea di disegnare la mappa partendo dal livello stesso viene da [Field Tablet](https://github.com/PappySmokePole/FieldTablet) di PappySmokePole. Anche l'idea di trovare i posti delle quest dai nomi delle zone è sua. Il codice qui è nostro.
 
@@ -100,6 +140,22 @@ Ogni giocatore copia `Tarkompanion.Client.dll` nella cartella `BepInEx\plugins\T
 Chi aveva già la mod Web Flea deve cancellare la vecchia cartella `BepInEx\plugins\WebFlea`: non vanno tenute tutte e due.
 
 Dopo ogni modifica la mod confronta lo stash del gioco con quello del server: se non coincidono lo scrive nel log e fa rileggere il profilo al gioco.
+
+## Amministrazione
+
+- L'amministratore è scritto in `user\mods\Tarkompanion\tarkompanion.json`, dentro la cartella di SPT, con `email` e `password` (da 8 a 128 caratteri). Si entra nel sito con quell'email.
+- Se il file manca, il sito lo crea quando parte, con una password a caso. Per cambiare accesso, o se hai dimenticato la password, modifica il file e salva: vale subito, e chi era dentro con quella vecchia deve rientrare. Se il file è sbagliato resta valido l'accesso di prima, e l'errore compare nella finestra del sito.
+- La password è leggibile da chi può aprire il file: usane una solo per questo e non condividere il file.
+- L'amministratore ha una voce in più, **Amministrazione**: tutti i profili del server con il loro account, da assegnare, spostare o scollegare senza codici, e tutti gli utenti, da creare, eliminare o a cui cambiare password. Può avere profili di gioco suoi come gli altri.
+- Un profilo eliminato dal launcher non blocca più il suo account: se ne può collegare subito un altro.
+
+## Profili nuovi dal launcher
+
+- Quando crei un profilo nel launcher, ogni edizione c'è due volte: la seconda, con `(skip intro)`, salta l'introduzione. Si parte dallo stash con quello che dà finirla: esperienza, punti abilità, appunti, Therapist, Ragman e Interchange. Il codice è in `mod/Newcomers.cs`.
+- Il profilo compare subito sul sito, nella pagina dove si sceglie il proprio: con "È mio" si collega senza codice. Vale per un'ora dalla creazione, poi serve il codice. Chi non ha ancora un personaggio si collega senza codice anche dopo.
+- Fazione, volto e nome si scelgono nel gioco. Fino ad allora il sito aspetta, poi apre lo stash da solo.
+
+Con la versione 0.15.0, nel livello introduttivo dei personaggi nuovi il menu di pausa (`Esc`) ha il pulsante SALTA INTRO, che porta subito allo stash.
 
 ## Per gli amici in LAN
 

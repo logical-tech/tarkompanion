@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Tarkompanion</AssemblyName>
     <RootNamespace>Tarkompanion</RootNamespace>
-    <Version>0.13.0</Version>
+    <Version>0.24.0</Version>
     <!-- Without it the file would contain the folder it was built in -->
     <DebugType>none</DebugType>
     <PathMap>$(MSBuildProjectDirectory)=.</PathMap>

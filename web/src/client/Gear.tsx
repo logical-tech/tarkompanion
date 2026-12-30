@@ -159,7 +159,7 @@ export function SlotBox(props: {
         {item && isBuiltIn && <span className="absolute inset-x-1 top-1/2 -translate-y-1/2 text-center text-sm text-muted">{entry?.armor ? t(`classe ${entry.armor}`, `class ${entry.armor}`) : t("fissa", "built in")}</span>}
         {item && !isBuiltIn && (
           <>
-            <Icon key={item.id} item={entry} large className={`enter-fade absolute inset-1 h-[calc(100%-0.5rem)] w-[calc(100%-0.5rem)] ${isCarried ? "opacity-30" : ""}`} />
+            <Icon key={item.id} item={entry} look={item.look} large className={`enter-fade absolute inset-1 h-[calc(100%-0.5rem)] w-[calc(100%-0.5rem)] ${isCarried ? "opacity-30" : ""}`} />
             <ItemMarks item={item} entry={entry} catalog={catalog} />
           </>
         )}
@@ -344,7 +344,7 @@ export function Picker(props: {
                   onClick={() => choose(item)}
                   className="flex min-h-14 w-full items-center gap-3 px-1 py-1.5 text-left transition-colors duration-150 enabled:hover:bg-raised"
                 >
-                  <span className={`grid size-11 shrink-0 place-items-center border border-line ${problem ? "opacity-50" : ""}`} style={{ backgroundColor: tintOf(entry) }}><Icon item={entry} className="size-10" /></span>
+                  <span className={`grid size-11 shrink-0 place-items-center border border-line ${problem ? "opacity-50" : ""}`} style={{ backgroundColor: tintOf(entry) }}><Icon item={entry} look={item.look} className="size-10" /></span>
                   <span className="min-w-0 flex-1">
                     <span className={`line-clamp-2 leading-tight ${problem ? "text-muted" : ""}`}>{nameOf(item)}</span>
                     <span className="block text-sm text-muted">{facts.filter(Boolean).join(", ")}</span>

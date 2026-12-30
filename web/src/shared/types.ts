@@ -1,5 +1,8 @@
 export type Condition = { now: number | null; max: number | null } | null;
 
+/** Switching is just opened or just closed. Busy has the mod but is not listening right now, apart has never been heard. */
+export type GameState = "closed" | "ready" | "raid" | "loading" | "switching" | "busy" | "apart";
+
 export type GameProfile = {
   id: string;
   nickname: string;
@@ -11,10 +14,12 @@ export type GameProfile = {
   playing: boolean;
   /** Its stash cannot change now: in raid, or the game is open without the mod that keeps it up to date */
   blocked: boolean;
+  /** Missing when the server has an older mod */
+  state?: GameState;
 };
 
 /** What a player has done so far, for the leaderboard */
-export type PlayerStats = Omit<GameProfile, "blocked"> & {
+export type PlayerStats = Omit<GameProfile, "blocked" | "state"> & {
   /** Has an account on the site */
   linked: boolean;
   experience: number;
@@ -58,6 +63,8 @@ export type StashItem = {
   /** Pinned or locked in the game */
   fixed: boolean;
   condition: Condition;
+  /** Name of its picture with the parts that are on it, when the game has drawn one */
+  look?: string | null;
 };
 
 export type Stash = {
@@ -175,14 +182,170 @@ export type ItemNeed = {
   questItem: boolean;
 };
 
+export type QuestState = "available" | "waiting" | "active" | "ready" | "done" | "failed";
+type QuestHead = {
+  id: string;
+  name: string;
+  trader: string;
+  /** The set it belongs to when it is renewed with time: Daily, Weekly or Daily_Savage */
+  group: string | null;
+  /** When its set is renewed, in seconds. Zero for the others. */
+  ends: number;
+  type: string;
+  location: string | null;
+  state: QuestState;
+  /** When a waiting one can be accepted, in seconds */
+  until: number;
+  /** Goes on through a dialogue, so nothing can be done from here */
+  onlyInGame: boolean;
+  canRestart: boolean;
+};
+export type QuestRow = QuestHead & {
+  /** Completing it gives up other quests */
+  exclusive: boolean;
+  steps: number;
+  done: number;
+  /** Something owned can be handed over */
+  canGive: boolean;
+};
+export type QuestTrader = { id: string; name: string; level: number; standing: number; onlyInRaid: boolean };
+export type QuestList = { now: number; traders: QuestTrader[]; quests: QuestRow[] };
+
+/** Something owned that an objective takes. Parts are those mounted on it. */
+export type QuestItem = { id: string; tpl: string; count: number; fir: boolean; parts: number; durability: number | null };
+export type QuestStep = {
+  id: string;
+  /** As the game names it */
+  kind: string;
+  text: string | null;
+  tpls: string[];
+  wanted: number;
+  now: number;
+  done: boolean;
+  optional: boolean;
+  fir: boolean;
+  minDurability: number;
+  dogtagLevel: number;
+  canGive: boolean;
+  gifts: QuestItem[];
+};
+export type QuestReward = {
+  kind: "experience" | "standing" | "item" | "offer" | "recipe" | "skill" | "achievement" | "look" | "trader" | "location" | "stash" | "pockets";
+  name: string | null;
+  value: number;
+  tpl: string | null;
+  level: number;
+  trader: string | null;
+  area: number | null;
+  fir: boolean;
+  /** The game keeps it secret too */
+  unknown: boolean;
+};
+export type Quest = QuestHead & {
+  typeName: string | null;
+  picture: string;
+  description: string;
+  /** What the trader says once it is over */
+  ending: string | null;
+  objectives: QuestStep[];
+  /** How many steps show up later */
+  hidden: number;
+  /** What makes it fail */
+  fails: string[];
+  /** Quests that fail when this one is completed */
+  closes: string[];
+  /** Given when it is accepted */
+  start: QuestReward[];
+  rewards: QuestReward[];
+  /** What it takes to have another one in its place */
+  change: { free: boolean; left: number; cost: { tpl: string; count: number }[]; standing: number } | null;
+};
+
 export type FleaSort = "price-asc" | "price-desc" | "ending";
 export type FleaPage = { offers: Offer[]; total: number; page: number; pageSize: number };
 
-export type Me = { username: string; profile: GameProfile | null; linkedProfileId: string | null; sptOnline: boolean };
+/** A profile of SPT, also one just made in the launcher, which has no character yet. Name is the one of the launcher. */
+export type RosterProfile = { id: string; name: string; nickname: string | null; level: number | null; edition: string; skipsIntro: boolean; hasCharacter: boolean; /** Made in the last hour */ isNew: boolean };
+/** One of an account. Null when it is no longer on the server, or the server is off. */
+export type OwnProfile = { id: string; game: RosterProfile | null };
+/** The linked profile is the one in use. Awaited is the same, as long as the game has not made its character. */
+export type Me = { username: string; isAdmin: boolean; profile: GameProfile | null; linkedProfileId: string | null; profiles: OwnProfile[]; sptOnline: boolean; awaited: RosterProfile | null };
+/** Email only for the administrator, since the others sign in by name */
+export type AdminUser = { id: string; name: string; email: string | null; isAdmin: boolean; createdAt: number; /** Where it is signed in */ devices: number; profileIds: string[] };
+/** Profiles is null while the SPT server is off */
+export type AdminData = { users: AdminUser[]; profiles: RosterProfile[] | null };
 export type LinkableProfile = GameProfile & { linked: boolean };
 
 /** Changes to the stash and the market, with what each one needs */
+/** How far a player is in the story. Quests are the numbers SPT gives to their state: 2 going on, 4 done, 5 failed. */
+export type StoryProgress = { quests: Record<string, number>; others: string[]; variables: Record<string, number>; endings: string[]; achievements: string[] };
+
+export type KitStyle = "recoil" | "balanced" | "cheap";
+/** Only things as good as new, or worn ones that are still good too */
+export type KitState = "new" | "used";
+/** The kind of sight, or the id of one */
+export type KitAim = "auto" | "close" | "long" | (string & {});
+/** With a suppressor, without, or whichever is better */
+export type KitQuiet = "any" | "yes" | "no";
+/** Without a seller it comes with the item it is on. The price is in roubles, for all of the count. The state is out of 100. */
+export type KitPart = { tpl: string; count: number; price: number; seller: string | null; state: number };
+/** Costs are by currency, the total is in roubles. The mark changes when any piece does. */
+type KitBill = { costs: Record<string, number>; total: number; mark: string };
+/** The best build of a weapon with what can be bought now */
+export type KitWeapon = KitBill & {
+  id: string;
+  style: KitStyle;
+  kind: string;
+  caliber: string | null;
+  recoil: number;
+  ergonomics: number;
+  stockRecoil: number;
+  stockErgonomics: number;
+  /** Shots a minute. For what fires one shot at a time it is only an estimate of how fast one can pull. */
+  rate: number;
+  /** Name of the picture of the build, when the game has drawn it */
+  look?: string | null;
+  /** Whether spare magazines are of use, and how many can be had in all */
+  canSwap?: boolean;
+  mostMagazines?: number;
+  /** As in the game files. This and the next ones come from version 0.17.0 of the mod on. */
+  modes?: string[];
+  isBolt?: boolean;
+  recoilBack?: number;
+  /** Kilograms, without rounds */
+  weight?: number;
+  /** Metres each second, with the round it comes with */
+  speed?: number;
+  /** Metres */
+  range?: number;
+  capacity: number;
+  spares: number;
+  sight: string | null;
+  tactical: string | null;
+  isQuiet: boolean;
+  magazine: string | null;
+  round: KitPart | null;
+  base: KitPart;
+  parts: KitPart[];
+};
+export type KitPiece = { slot: string; class: number; base: KitPart; parts: KitPart[] };
+/** Grids are width and height. Ergonomics, speed and turning are what it takes away, in percent, so below zero. */
+export type KitBackpack = KitBill & { base: KitPart; grids: [number, number][]; /** Takes only medical things */ isLimited: boolean; weight: number; ergonomics: number; speed: number; turning: number };
+/** The bill is without the backpack. Before version 0.18.0 of the mod that is one of the pieces. */
+export type KitSet = KitBill & { key: "max" | "light" | "long" | "cheap"; pieces: KitPiece[]; backpack?: KitBackpack | null; supplies: KitPart[] };
+/** A sight that fits. Special ones are for the night or for heat. */
+export type KitSight = { tpl: string; kind: "close" | "long" | "special"; zoom: number; price: number };
+/** A magazine that fits. Loading is how much longer it takes to fill, in percent. */
+export type KitMagazine = { tpl: string; capacity: number; ergonomics: number; loading: number; jam: number; price: number };
+/** Worn tells how many of its magazines still go in the rig worn now */
+export type KitDetail = { /** Name of the picture of the build that the game is about to draw */ drawing?: string | null; weapon: KitWeapon | null; sights: KitSight[]; magazines?: KitMagazine[]; worn?: { held: number | null } | null };
+/** A set whose rig holds the spare magazines, and how many it does */
+export type KitSetRoom = { set: KitSet | null; held: number };
+export type Kits = { notSold: number; weapons: KitWeapon[]; sets: KitSet[]; backpacks?: KitBackpack[] };
+
 export type Actions = {
+  /** Buy a build, a set of gear or both. Worn at once, or left in the stash. */
+  kit: { weapon?: string; style?: KitStyle; weaponMark?: string; set?: string; setMark?: string; equip: boolean; total: number; used: boolean; sight?: KitAim; quiet?: KitQuiet; /** Its id, or "auto" for the one of the set */ backpack?: string; backpackMark?: string; magazine?: string; /** In all, with the one in the weapon */ magazines?: number; /** Where the spare ones go */ inRig?: boolean; inBackpack?: boolean };
   buy: { offerId: string; count: number };
   sell: { itemId: string; traderId: string; price: number };
   list: { itemId: string; price: number; fee: number; playersOnly: boolean };
@@ -209,6 +372,13 @@ export type Actions = {
   empty: { area: number; slot: number };
   upgrade: { area: number };
   finish: { area: number };
+  questaccept: { questId: string };
+  questhandover: { questId: string; objectiveId: string; items: { id: string; count: number }[] };
+  questcomplete: { questId: string };
+  questacceptall: { questIds: string[] };
+  questcompleteall: { questIds: string[] };
+  /** Another daily or weekly quest instead of this one */
+  questreplace: { questId: string };
 };
 
 export type Quote = {
@@ -217,7 +387,7 @@ export type Quote = {
 };
 
 /** Left counts the items of the mail that found no place */
-export type ActionResult = { ok: true; left?: number };
+export type ActionResult = { ok: true; left?: number; done?: number };
 
 /** What can be built and made, the same for everybody */
 export type HideoutPlan = {
@@ -365,6 +535,31 @@ export type RaidPosition = {
   mates?: RaidMate[] | null;
 };
 
+export type BodyPart = "Head" | "Chest" | "Stomach" | "LeftArm" | "RightArm" | "LeftLeg" | "RightLeg";
+/** Rate is above zero while it grows */
+export type VitalGauge = { now: number; max: number; rate: number };
+/** Kind is the name in the game files, name the one in the language of the game. Left is in seconds, null when it does not end by itself. */
+export type VitalEffect = { kind: string; name: string; part: string; left: number | null };
+/** One thing a stimulator does, as the game writes it */
+export type VitalBuff = { text: string; good: boolean; left: number | null };
+/** Without max it is used up at once. Usable is false when it would do nothing now. */
+export type VitalMed = { id: string; tpl: string; kind: "med" | "stim" | "food"; now: number | null; max: number | null; count: number; slot: string; usable: boolean };
+export type VitalWeapon = { id: string; tpl: string; now: number; max: number; chambered: number; ammo: string | null; slot: string; inHands: boolean };
+/** A spare one. Fits is about the weapon in hands, null when there is none. */
+export type VitalMagazine = { id: string; tpl: string; now: number; max: number; ammo: string | null; slot: string; fits: boolean | null };
+/** How the player in the raid is and what they have at hand. Using is what they are using on themselves now. */
+export type RaidVitals = {
+  parts: { part: BodyPart; now: number; max: number; broken: boolean }[];
+  energy: VitalGauge | null;
+  hydration: VitalGauge | null;
+  effects: VitalEffect[];
+  buffs: VitalBuff[];
+  meds: VitalMed[];
+  weapons: VitalWeapon[];
+  magazines: VitalMagazine[];
+  using: string | null;
+};
+
 export type RaidMate = { id: string; name: string; x: number; y: number; z: number; heading: number };
 
 /** Something still to do for a quest, and where in this raid. The steps of the story have no quest name, and some no text. */
@@ -374,8 +569,44 @@ export type QuestObjective = {
   text: string | null;
   /** A quest item to pick up, otherwise a place to reach */
   isItem: boolean;
+  /** False when it can be done anywhere on the map */
+  hasPlace: boolean;
   points: { x: number; y: number; z: number }[];
 };
+
+/** Map is null while the database is still being read, or when there is nothing to tell its shape from */
+export type AtlasEntry = { name: string; map: RaidMap | null; quests: number };
+/** Every map there is. Not complete while the server is still reading them, so counts may grow. */
+export type AtlasList = { complete: boolean; places: AtlasEntry[] };
+/** A map as it is known outside a raid */
+export type AtlasPlace = {
+  name: string;
+  map: RaidMap | null;
+  complete: boolean;
+  /** A game has been there and told where exits and places of the quests are */
+  explored: boolean;
+  exits: RaidExit[];
+  objectives: QuestObjective[];
+  /** To do here, but nobody knows where */
+  placeless: QuestObjective[];
+  /** Every objective still to do on any map */
+  open: string[];
+};
+
+/** A place to go to. Coordinates are always the exact ones, even when the page shows only a rough area. */
+export type PlanStop = {
+  /** The same place always has the same one, so it is never in a plan twice */
+  id: string;
+  kind: "quest" | "exit" | "point";
+  name: string;
+  text: string;
+  x: number;
+  y: number;
+  z: number;
+  floor: number;
+  objectives: string[];
+};
+export const PLAN_LIMIT = 60;
 
 /** Not ready when it asks for something first, or has to be switched on */
 export type RaidExit = { name: string; x: number; y: number; z: number; ready: boolean };
@@ -397,12 +628,15 @@ export type RaidMap = {
   turn: number;
   /** Heights between a floor and the next. The picture holds the floors one under the other, from the lowest. */
   changes: number[] | null;
-  /** When it was drawn, to tell a new picture from an old one */
+  /** When it was drawn, to tell a new picture from an old one. Zero for a sketch, which has no picture. */
   savedAt: number;
 };
 /** A signal that shines in the game of everybody in the raid. Left is in seconds. */
 export type RaidFlare = { id: string; name: string; x: number; z: number; floor: number; left: number };
-export type Raid = { position: RaidPosition | null; map: RaidMap | null; flares: RaidFlare[] };
+/** Place is the name of the map in the atlas */
+export type Raid = { position: RaidPosition | null; place: string | null; map: RaidMap | null; flares: RaidFlare[] };
+
+/** An account that stays signed in on this browser. The token is what chooses it. */
 
 /** The game getting ready for a raid. Times are in seconds. */
 export type Loading = {
@@ -419,7 +653,7 @@ export type Loading = {
 
 /** Some news say all there is to know, so nothing has to be read again */
 export type LiveNews = { loading: Loading | null };
-export type LiveEvent = "profiles" | "stash" | "flea" | "mail" | "trades" | "spt";
+export type LiveEvent = "profiles" | "stash" | "flea" | "mail" | "trades" | "plans" | "spt";
 
 /** Of the page, and of the messages sent in game */
 export type Language = "en" | "it";

@@ -420,6 +420,7 @@ export function Preview({ carry, catalog, cell }: { carry: Carry; catalog: Items
         >
           <Icon
             item={entry}
+            look={item.look}
             large
             className="absolute top-1/2 left-1/2 max-w-none -translate-1/2 transition-[rotate] duration-150"
             style={{ width: (item.w ?? 1) * side - 4, height: (item.h ?? 1) * side - 4, rotate: rotated ? "90deg" : "0deg" }}
@@ -444,7 +445,7 @@ export function CarryBar({ carry, catalog, parentId }: { carry: Carry; catalog: 
     <div className="enter grid gap-3 rounded-sm border border-brass bg-raised p-3 shadow-lg shadow-black/50">
       <div className="flex items-center gap-3">
         <span className="grid size-11 shrink-0 place-items-center border border-line" style={{ backgroundColor: tintOf(entry) }}>
-          <Icon item={entry} className={`size-full transition-[rotate] duration-150 ${carried.rotated ? "rotate-90" : ""}`} />
+          <Icon item={entry} look={carried.item.look} className={`size-full transition-[rotate] duration-150 ${carried.rotated ? "rotate-90" : ""}`} />
         </span>
         <p className="min-w-0 text-pretty">
           {t("Tocca dove mettere ", "Tap where to put ")}<strong>{entry?.shortName || t("l'oggetto", "the item")}</strong>

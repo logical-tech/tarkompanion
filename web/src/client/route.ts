@@ -1,8 +1,8 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
 
 /** The page is in the address, so Back works, a reload stays in place and a link can be sent to a friend */
-export type View = "stash" | "flea" | "trades" | "mail" | "players" | "map" | "hideout" | "ammo" | "needed";
-const paths: Record<View, string> = { stash: "/", flea: "/flea", trades: "/trades", mail: "/mail", players: "/ranking", map: "/map", hideout: "/hideout", ammo: "/ammo", needed: "/needed" };
+export type View = "stash" | "flea" | "trades" | "mail" | "players" | "map" | "hideout" | "ammo" | "needed" | "quests" | "story" | "kits" | "admin";
+const paths: Record<View, string> = { stash: "/", flea: "/flea", trades: "/trades", mail: "/mail", players: "/ranking", map: "/map", hideout: "/hideout", ammo: "/ammo", needed: "/needed", quests: "/quests", story: "/story", kits: "/kits", admin: "/admin" };
 /** Addresses of before the page had two languages, still in bookmarks */
 const old: Record<string, View> = { "/scambi": "trades", "/posta": "mail", "/classifica": "players", "/mappa": "map", "/rifugio": "hideout" };
 

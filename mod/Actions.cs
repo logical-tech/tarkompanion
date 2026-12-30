@@ -97,6 +97,10 @@ public partial class Actions(
     TimeUtil timeUtil,
     JsonUtil jsonUtil,
     GameLink gameLink,
+    Gunsmith gunsmith,
+    LookStore looks,
+    MapStore maps,
+    LoadingStore loadings,
     ICloner cloner
 )
 {
@@ -113,7 +117,29 @@ public partial class Actions(
     public bool IsPlaying(MongoId profileId)
     {
         return gameSocket.IsWebSocketConnected(profileId)
+            || gameLink.IsListening(profileId)
             || activityService.ActiveWithinLastMinutes(profileId, activityService.IsInRaid(profileId) ? 5 : 1);
+    }
+
+    /// <summary>With Fika the server is not always told that a raid has begun, but the mod in the game knows</summary>
+    public bool IsInRaid(MongoId profileId)
+    {
+        return activityService.IsInRaid(profileId) || maps.GetPosition(profileId) is not null;
+    }
+
+    /// <summary>
+    ///     What the game is doing: closed, ready for changes, raid, loading one, switching (just opened or just closed), busy
+    ///     (it has the mod but is not listening right now) or apart (it has never been heard)
+    /// </summary>
+    public string GetGameState(MongoId profileId)
+    {
+        return !IsPlaying(profileId) ? "closed"
+            : IsInRaid(profileId) ? "raid"
+            : loadings.IsLoading(profileId) ? "loading"
+            : gameLink.IsListening(profileId) ? "ready"
+            : !gameSocket.IsWebSocketConnected(profileId) ? "switching"
+            : gameLink.HasMod(profileId) ? "busy"
+            : "apart";
     }
 
     /// <summary>
@@ -122,7 +148,7 @@ public partial class Actions(
     /// </summary>
     public bool IsBlocked(MongoId profileId)
     {
-        return IsPlaying(profileId) && (activityService.IsInRaid(profileId) || !gameLink.IsListening(profileId));
+        return GetGameState(profileId) is not ("closed" or "ready");
     }
 
     public Task<object> Buy(MongoId profileId, BuyRequest request, CancellationToken cancellationToken)
@@ -131,80 +157,86 @@ public partial class Actions(
             profileId,
             pmc =>
             {
-                var offer = Id(request.OfferId) is { } offerId ? offerService.GetOfferByOfferId(offerId) : null;
-                var isTrader = offer?.IsTraderOffer() ?? false;
-                if (offer?.Items is not { Count: > 0 } || (!isTrader && offer.EndTime <= timeUtil.GetTimeStamp()))
-                {
-                    throw new RefusedException("offer_gone");
-                }
-
-                var isPlayer = offer.IsPlayerOffer();
-                var isPack = offer.SellInOnePiece ?? false;
-                var count = isPack ? offer.Quantity : request.Count;
-                if (count < 1 || count > offer.Quantity)
-                {
-                    throw new RefusedException("out_of_stock", offer.Quantity);
-                }
-
-                if (isPlayer && offer.User.Id == profileId)
-                {
-                    throw new RefusedException("own_offer");
-                }
-
-                if (isPlayer && !saveServer.ProfileExists(offer.User.Id))
-                {
-                    throw new RefusedException("offer_gone");
-                }
-
-                if (isTrader)
-                {
-                    CheckTraderOffer(profileId, pmc, offer, count);
-                }
-                else
-                {
-                    CheckFleaLevel(pmc, offer.Items);
-                }
-
-                var size = inventoryHelper.GetStashSize(pmc);
-                var stackMax = Math.Max(1, itemHelper.GetItem(offer.Items[0].Template).Value?.Properties?.StackMaxSize ?? 1);
-                if (count / stackMax > size.Width * size.Height)
-                {
-                    throw new RefusedException("no_space");
-                }
-
-                var payment = GetPayment(pmc, offer, isPack ? 1 : count);
-                var output = outputHolder.GetOutput(profileId);
-                if (isPlayer && isPack)
-                {
-                    // The controller would pay the seller the price of the pack once for every piece in it
-                    var purchase = new ProcessBuyTradeRequestData
-                    {
-                        Action = "TradingConfirm",
-                        Type = "buy_from_ragfair_pmc",
-                        TransactionId = offer.User.Id,
-                        ItemId = offer.Id,
-                        Count = count,
-                        SchemeId = 0,
-                        SchemeItems = payment,
-                    };
-                    tradeHelper.BuyItem(pmc, purchase, profileId, ragfairConfig.Dynamic.PurchasesAreFoundInRaid, output);
-                    ThrowIfRefused(output);
-                    offerHelper.CompleteOffer(offer.User.Id, offer, 1);
-                }
-                else
-                {
-                    var purchase = new ProcessRagfairTradeRequestData
-                    {
-                        Action = "RagFairBuyOffer",
-                        Offers = [new OfferRequest { Id = offer.Id.ToString(), Count = count, Items = payment }],
-                    };
-                    ThrowIfRefused(tradeController.ConfirmRagfairTrading(pmc, purchase, profileId));
-                }
-
-                return (new { ok = true }, isPlayer ? offer.User.Id : (MongoId?)null);
+                var seller = Purchase(profileId, pmc, Id(request.OfferId) is { } offerId ? offerService.GetOfferByOfferId(offerId) : null, request.Count);
+                return (new { ok = true }, seller);
             },
             cancellationToken
         );
+    }
+
+    /// <summary>Buy from an offer. When it is of another player, tells who: their profile changed too.</summary>
+    private MongoId? Purchase(MongoId profileId, PmcData pmc, RagfairOffer? offer, int wanted)
+    {
+        var isTrader = offer?.IsTraderOffer() ?? false;
+        if (offer?.Items is not { Count: > 0 } || (!isTrader && offer.EndTime <= timeUtil.GetTimeStamp()))
+        {
+            throw new RefusedException("offer_gone");
+        }
+
+        var isPlayer = offer.IsPlayerOffer();
+        var isPack = offer.SellInOnePiece ?? false;
+        var count = isPack ? offer.Quantity : wanted;
+        if (count < 1 || count > offer.Quantity)
+        {
+            throw new RefusedException("out_of_stock", offer.Quantity);
+        }
+
+        if (isPlayer && offer.User.Id == profileId)
+        {
+            throw new RefusedException("own_offer");
+        }
+
+        if (isPlayer && !saveServer.ProfileExists(offer.User.Id))
+        {
+            throw new RefusedException("offer_gone");
+        }
+
+        if (isTrader)
+        {
+            CheckTraderOffer(profileId, pmc, offer, count);
+        }
+        else
+        {
+            CheckFleaLevel(pmc, offer.Items);
+        }
+
+        var size = inventoryHelper.GetStashSize(pmc);
+        var stackMax = Math.Max(1, itemHelper.GetItem(offer.Items[0].Template).Value?.Properties?.StackMaxSize ?? 1);
+        if (count / stackMax > size.Width * size.Height)
+        {
+            throw new RefusedException("no_space");
+        }
+
+        var payment = GetPayment(pmc, offer, isPack ? 1 : count);
+        var output = outputHolder.GetOutput(profileId);
+        if (isPlayer && isPack)
+        {
+            // The controller would pay the seller the price of the pack once for every piece in it
+            var purchase = new ProcessBuyTradeRequestData
+            {
+                Action = "TradingConfirm",
+                Type = "buy_from_ragfair_pmc",
+                TransactionId = offer.User.Id,
+                ItemId = offer.Id,
+                Count = count,
+                SchemeId = 0,
+                SchemeItems = payment,
+            };
+            tradeHelper.BuyItem(pmc, purchase, profileId, ragfairConfig.Dynamic.PurchasesAreFoundInRaid, output);
+            ThrowIfRefused(output);
+            offerHelper.CompleteOffer(offer.User.Id, offer, 1);
+        }
+        else
+        {
+            var purchase = new ProcessRagfairTradeRequestData
+            {
+                Action = "RagFairBuyOffer",
+                Offers = [new OfferRequest { Id = offer.Id.ToString(), Count = count, Items = payment }],
+            };
+            ThrowIfRefused(tradeController.ConfirmRagfairTrading(pmc, purchase, profileId));
+        }
+
+        return isPlayer ? offer.User.Id : (MongoId?)null;
     }
 
     public object GetQuote(MongoId profileId, string itemId, int price)
@@ -735,6 +767,7 @@ public partial class Actions(
         var bonuses = cloner.Clone(pmc.Bonuses);
         var skills = cloner.Clone(pmc.Skills);
         var info = cloner.Clone(pmc.Info);
+        var undoQuests = TakeQuestSnapshot(profile, pmc);
         return () =>
         {
             pmc.Inventory.Items = items;
@@ -746,6 +779,47 @@ public partial class Actions(
             pmc.Bonuses = bonuses;
             pmc.Skills = skills;
             pmc.Info = info;
+            undoQuests();
+        };
+    }
+
+    /// <summary>Quests, and all that their rewards can unlock</summary>
+    private Action TakeQuestSnapshot(SptProfile profile, PmcData pmc)
+    {
+        var quests = cloner.Clone(pmc.Quests);
+        var repeated = cloner.Clone(pmc.RepeatableQuests);
+        var variables = cloner.Clone(pmc.Variables);
+        var notes = cloner.Clone(pmc.QuestNotes);
+        var completable = cloner.Clone(pmc.CompletableItems);
+        var locations = cloner.Clone(pmc.UnlockedLocations);
+        var unlocked = cloner.Clone(pmc.UnlockedInfo);
+        var achievements = cloner.Clone(pmc.Achievements);
+        var customisation = cloner.Clone(profile.CustomisationUnlocks);
+        var refreshes = cloner.Clone(profile.SptData?.FreeRepeatableRefreshUsedCount);
+        var scav = profile.CharacterData?.ScavData;
+        var scavQuests = cloner.Clone(scav?.Quests);
+        var scavAchievements = cloner.Clone(scav?.Achievements);
+        return () =>
+        {
+            pmc.Quests = quests;
+            pmc.RepeatableQuests = repeated;
+            pmc.Variables = variables;
+            pmc.QuestNotes = notes;
+            pmc.CompletableItems = completable;
+            pmc.UnlockedLocations = locations;
+            pmc.UnlockedInfo = unlocked;
+            pmc.Achievements = achievements;
+            profile.CustomisationUnlocks = customisation;
+            if (profile.SptData is not null)
+            {
+                profile.SptData.FreeRepeatableRefreshUsedCount = refreshes;
+            }
+
+            if (scav is not null)
+            {
+                scav.Quests = scavQuests;
+                scav.Achievements = scavAchievements;
+            }
         };
     }
 

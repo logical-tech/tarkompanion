@@ -93,6 +93,31 @@ export function useSlider<T extends HTMLElement>(chosen: string) {
   return ref;
 }
 
+export type NavPlace = "side" | "top";
+type Nav = { place: NavPlace; isOpen: boolean };
+
+/** Where the sections are on a wide screen, and whether the ones at the side are out of the way */
+export function useNav() {
+  const [nav, setNav] = useState<Nav>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("nav") ?? "{}") as Partial<Nav> | null;
+      return { place: saved?.place === "top" ? "top" : "side", isOpen: saved?.isOpen !== false };
+    } catch {
+      return { place: "side", isOpen: true };
+    }
+  });
+  const change = (part: Partial<Nav>) => {
+    const next = { ...nav, ...part };
+    setNav(next);
+    try {
+      localStorage.setItem("nav", JSON.stringify(next));
+    } catch {
+      // Private browsing: it lasts until the page is closed
+    }
+  };
+  return [nav, change] as const;
+}
+
 export type Theme = "classic" | "oled";
 const grounds: Record<Theme, string> = { classic: "#1b1d18", oled: "#000000" };
 

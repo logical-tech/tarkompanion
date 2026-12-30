@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Loading } from "../shared/types.ts";
 import { useLoading } from "./api.ts";
 import { Glyph } from "./icons.tsx";
-import { nameOf } from "./MapView.tsx";
+import { nameOf } from "./mapNames.ts";
 import { useLast } from "./motion.ts";
 import { goToView } from "./route.ts";
 import { leave } from "./ui.tsx";

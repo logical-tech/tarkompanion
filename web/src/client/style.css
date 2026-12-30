@@ -252,6 +252,9 @@
 @utility enter-fade {
   animation: appear var(--base) ease-out;
 }
+@utility drawing-dot {
+  animation: pulse-soft 1.4s ease-in-out infinite;
+}
 @utility enter-shake {
   animation: shake 320ms ease-out;
 }
@@ -371,6 +374,21 @@
   transition: transform var(--slow) var(--ease-soft);
 }
 
+/* The sections at the side. Put away, nothing of them stays, and the page takes their place. */
+.sidebar {
+  transition:
+    translate var(--base) var(--ease-soft),
+    visibility 0s;
+}
+.sidebar[inert] {
+  translate: -100% 0;
+  visibility: hidden;
+  transition-delay: 0s, var(--base);
+}
+.beside {
+  transition: padding-left var(--base) var(--ease-soft);
+}
+
 .toast {
   opacity: 0;
   translate: 0 16px;
@@ -401,10 +419,25 @@
   .sheet {
     --away: 100% 0;
   }
+  /* In the middle there is no edge to come from: it rises a little while it appears */
+  .sheet-window {
+    --away: 0 12px;
+    transition-property: translate, opacity;
+  }
+  .sheet-window[data-leaving] {
+    opacity: 0;
+  }
 }
 .sheet::backdrop {
   background: var(--shade);
   transition: opacity var(--slow) var(--ease-soft);
+}
+@media (width >= 48rem) {
+  @starting-style {
+    .sheet-window {
+      opacity: 0;
+    }
+  }
 }
 @starting-style {
   .sheet {
@@ -492,11 +525,14 @@
   }
   .enter-shake,
   .bone,
+  .drawing-dot,
   .flare-ring,
   .check-path {
     animation: none;
   }
   .meter > *,
+  .sidebar,
+  .beside,
   .switch-thumb {
     transition: none;
   }
