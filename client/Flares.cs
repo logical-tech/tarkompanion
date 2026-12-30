@@ -133,6 +133,10 @@ internal sealed class Flares
         {
             from = basement.Highest;
         }
+        else if (light.Floor > 0 && Building.Find(location)?.At(light.Floor - 1, light.X, light.Z) is { } floor)
+        {
+            from = floor.Top;
+        }
 
         return _probe.LookDown(light.X, light.Z, from, out var seen) ? seen.Height : light.Y;
     }

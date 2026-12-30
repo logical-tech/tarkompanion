@@ -34,7 +34,7 @@ public class Flares(MapStore maps, People people)
         if (
             !(request.X >= map.MinX && request.X <= map.MinX + map.SizeX && request.Z >= map.MinZ && request.Z <= map.MinZ + map.SizeZ)
             || request.Floor < 0
-            || request.Floor > (map.Changes?.Length ?? 0)
+            || request.Floor >= MapStore.GetFloors(map)
         )
         {
             throw new RefusedException("bad_request");

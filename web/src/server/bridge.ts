@@ -101,6 +101,10 @@ export const bridge = {
   loadings: async (after: number) =>
     JSON.parse(await request(`loadings?after=${after}`)) as { version: number; loadings: Record<string, Loading> },
   mapPicture: async (name: string) => (await send(`maps/${name}`)).arrayBuffer(),
+  /** Compressed as the game sent them, and the browser opens them */
+  mapWhole: async (name: string) => (await send(`maps/${name}/whole`)).arrayBuffer(),
+  mapPart: async (name: string, part: string) => (await send(`maps/${name}/parts/${part}`)).arrayBuffer(),
+  mapParts: async (name: string) => JSON.parse(await request(`maps/${name}/parts`)) as string[],
   offers: async () => JSON.parse(await request("offers")) as Offer[],
   linked: async (tpl: string) => JSON.parse(await request(`linked/${tpl}`)) as string[],
   quote: async (profileId: string, itemId: string, price: number) =>

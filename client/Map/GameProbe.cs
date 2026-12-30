@@ -138,9 +138,14 @@ internal sealed class GameProbe : ILevelProbe
             return new Thing(Footing.Grass, isTerrain, steps, isTooLarge);
         }
 
-        // Steps have no sound of their own for deep water
-        var isWater = steps.TryCast<BallisticCollider>()?.TypeOfMaterial is MaterialType.Water;
-        return new Thing(isWater ? Footing.Water : Translate(steps.SurfaceSound), isTerrain, null, isTooLarge);
+        // Steps have no sound of their own for deep water, and rocks may sound like concrete
+        var footing = steps.TryCast<BallisticCollider>()?.TypeOfMaterial switch
+        {
+            MaterialType.Water => Footing.Water,
+            MaterialType.Stone => Footing.Rock,
+            _ => Translate(steps.SurfaceSound),
+        };
+        return new Thing(footing, isTerrain, null, isTooLarge);
     }
 
     private Footing AskStep(BaseBallistic steps, Vector3 point)
@@ -169,7 +174,8 @@ internal sealed class GameProbe : ILevelProbe
             BaseBallistic.ESurfaceSound.Grass => Footing.Grass,
             BaseBallistic.ESurfaceSound.Soil => Footing.Soil,
             BaseBallistic.ESurfaceSound.Asphalt => Footing.Road,
-            BaseBallistic.ESurfaceSound.Concrete or BaseBallistic.ESurfaceSound.Tile or BaseBallistic.ESurfaceSound.Slate => Footing.Paving,
+            BaseBallistic.ESurfaceSound.Concrete or BaseBallistic.ESurfaceSound.Tile => Footing.Paving,
+            BaseBallistic.ESurfaceSound.Slate => Footing.Rock,
             BaseBallistic.ESurfaceSound.Gravel => Footing.Gravel,
             BaseBallistic.ESurfaceSound.Wood or BaseBallistic.ESurfaceSound.WoodThick or BaseBallistic.ESurfaceSound.WoodThin => Footing.Wood,
             BaseBallistic.ESurfaceSound.Metal or BaseBallistic.ESurfaceSound.MetalThin => Footing.Metal,

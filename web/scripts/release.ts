@@ -39,7 +39,7 @@ writeFileSync(
   ].join("\n"),
 );
 writeFileSync(join(packing, "main.ts"), 'import "./pages.ts";\nimport "../src/server/index.ts";\n');
-run(["bun", "build", "--compile", "--target=bun-windows-x64-baseline", "dist-entry/main.ts", "--outfile", join(mod, "site/Tarkompanion.Site.exe")]);
+run(["bun", "build", "--compile", "--target=bun-windows-x64-baseline", "--define", `process.env.TARKOMPANION_VERSION=${JSON.stringify(version)}`, "dist-entry/main.ts", "--outfile", join(mod, "site/Tarkompanion.Site.exe")]);
 run(["dotnet", "build", "mod", "-c", "Release", "-nologo", "-clp:NoSummary"], root);
 run(["dotnet", "build", "client", "-c", "Release", "-nologo", "-clp:NoSummary"], root);
 
@@ -91,4 +91,8 @@ rmSync(zip, { force: true });
 // The tar of Windows writes a zip with paths every program understands
 run([join(process.env.SystemRoot!, "System32/tar.exe"), "-a", "-c", "-f", zip, "-C", files, "SPT_Runtime", "BepInEx"], out);
 const bytes = await Bun.file(zip).bytes();
-console.log(`${zip}\n${(bytes.length / 1048576).toFixed(1)} MB, ${seen.size} packages, SHA-256 ${new Bun.CryptoHasher("sha256").update(bytes).digest("hex")}`);
+const sha256 = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+// What a site already installed needs to put this version in place by itself, see src/server/updates.ts. It goes in the GitHub release too.
+const spt = /SptVersion .*?new\("([^"]+)"\)/.exec(readFileSync(join(root, "mod/ModMetadata.cs"), "utf8"))![1]!;
+writeFileSync(join(out, "update.json"), JSON.stringify({ version, spt, sha256 }, null, 2));
+console.log(`${zip}\n${(bytes.length / 1048576).toFixed(1)} MB, ${seen.size} packages, SHA-256 ${sha256}\nPut in the GitHub release: the zip and update.json`);

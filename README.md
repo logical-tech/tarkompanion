@@ -8,13 +8,13 @@ Istruzioni in italiano: [LEGGIMI.md](LEGGIMI.md) (nel repository).
 
 ![The stash and the gear of a character](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/stash.png)
 
-More pictures: [kits](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/kits.png), [full loadouts](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/loadout.png), [map](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/map.png), [tactical mode](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/tactical.png), [quests](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/quests.png), [hideout](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/hideout.png), [ammo](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/ammo.png), [on a phone](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/phone.png). They come from a test server: the characters are invented.
+More pictures: [kits](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/kits.png), [full loadouts](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/loadout.png), [map](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/map.png), [map in 3D](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/map-3d.png), [flea](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/flea.png), [sign in](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/login.png), [tactical mode](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/tactical.png), [quests](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/quests.png), [hideout](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/hideout.png), [ammo](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/ammo.png), [on a phone](https://raw.githubusercontent.com/logical-tech/tarkompanion/main/docs/phone.png). They come from a test server: the characters are invented.
 
 ## What it does
 
 - **Stash**: look, search, move, split, merge and sell. Laid out like the game: rounds shown on weapons and magazines, several containers open at once in floating windows, a right-click menu on every item. Works with the game closed, or open in the main menu.
 - **Gear**: change what your character wears, put plates in armor, swap weapon attachments, load magazines, open ammo packs and sealed cases. The site applies the compatibility rules of the game.
-- **Flea market**: buy and list items, with the usual SPT rules (level 15, item limits). Search by item, linked items and required items.
+- **Flea market**: buy and list items, with the usual SPT rules (level 15, item limits). One line for each item with its lowest price, then all its offers side by side. Search by item, linked items and required items.
 - **Quests**: every quest your traders have for you, with their text, objectives and rewards. Accept them, hand over the items you own, complete them, one by one or all together, and change daily and weekly ones. What has to be done in raid stays in raid, and the page shows how far you are.
 - **Story**: the ten story chapters and the four endings, the steps to reach each, the choices that close the others, and how far your character is.
 - **Kits**: the best build of every weapon and four full loadouts, worked out from the numbers of your SPT and from what traders and flea sell you right now. Only new items or good used ones too, filters for caliber, sight and suppressor, fire mode, and weapons, sights and backpacks chosen from their pictures. You also choose the magazine and how many spare ones to carry. Your build carries over to the full loadouts. Buy and equip them in one click.
@@ -33,6 +33,7 @@ More pictures: [kits](https://raw.githubusercontent.com/logical-tech/tarkompanio
 - **Skip the intro**: in the introductory level of a new character, the pause menu has a SKIP INTRO button that takes you to the stash.
 - **Several profiles** on one account: link as many characters as you like and switch between them from the menu at the top right.
 - **Administration**: one administrator sees every profile and user of the server, links profiles without codes, creates and deletes users and gives them a new password.
+- **Updates**: the administrator chooses whether Tarkompanion looks for new versions on GitHub, and whether it installs them by itself. Off until chosen.
 - **Who is in the raid**: how many players and scavs are alive, and which bosses, goons and cultists have spawned. Only counts, never the positions of bots.
 
 ## Requirements
@@ -73,6 +74,16 @@ The site uses plain `http`. Keep it on your home network and do not open it to t
 
 `SPT_Runtime\user\mods\Tarkompanion\tarkompanion.json` holds the `email` and `password` (8 to 128 characters) of the administrator. The site creates it with a random password the first time it starts. Sign in with that email. To change them, or if you forgot the password, edit the file and save it: it counts at once. Anybody who can open the file can read the password, so use one just for this and do not share the file.
 
+### Updates
+
+In Administration > Updates the administrator chooses one of three:
+
+- **Never**, which is also how it is until something is chosen: GitHub is not contacted.
+- **Only tell me**: looks for a new version when the server starts and every 12 hours, and shows it on that page. It is downloaded only when you press the button.
+- **Install by itself**: also downloads it, and puts it in place when you close the SPT server.
+
+The archive has to match the SHA-256 published with the release, and be made for your version of SPT. If one file cannot be replaced, for example because it is open in another program, all of them go back as they were and it is tried again the next time. Accounts and settings are not touched. Only this PC is updated: friends still copy the new `BepInEx` folder by hand.
+
 ### Starting with the server
 
 To stop the site from opening with the server, put an empty file named `site.txt` in `SPT_Runtime\user\mods\Tarkompanion`.
@@ -80,15 +91,17 @@ To stop the site from opening with the server, put an empty file named `site.txt
 ## Network and privacy
 
 - The server mod starts one program, `Tarkompanion.Site.exe`, which is the web site. It closes together with the server.
-- The only internet address contacted is `https://assets.tarkov.dev`, to download the picture of an item the first time it is shown. The request contains the item id and, like any web request, comes from your IP address. Set `downloadPictures` to `false` to turn it off.
+- Two internet services may be contacted. The first is `https://assets.tarkov.dev`, to download the picture of an item the first time it is shown. The request contains the item id and, like any web request, comes from your IP address. Set `downloadPictures` to `false` to turn it off.
+- The second is GitHub, only after the administrator has turned on the updates: `https://api.github.com` for the latest release of this project, and `https://github.com` with its download servers for its files. Nothing about your server is sent, not even the version you have. GitHub sees your IP address, like any web site. Choose Never to turn it off.
 - The game mod talks only to the SPT server you are playing on. In a raid it sends your own position, that of the other players of the server in the same raid, your extracts, where the objectives of your open quests are, and how many characters of each kind have spawned and are alive, without the positions of bots. While somebody looks at the tactical mode, it also sends your health, effects, medicines, weapons and magazines.
 - Out of raids, the game mod draws the pictures of weapons that the site is missing and sends them to that same server, which keeps them in the `looks` folder of the mod. To turn it off, set `DrawForTheSite` to `false` in `BepInEx\config\com.simo.tarkompanion.cfg`. The server mod also reads the item pictures the game has already saved in `SPT_Runtime\user\sptappdata`.
-- No telemetry, no analytics, no update checks.
+- The sign in page shows the shape of a map your server has measured, in low resolution, with its name. That is the only thing sent to somebody who has not signed in.
+- No telemetry, no analytics.
 - Accounts, passwords (hashed) and settings stay in `site\data` and `site\settings.json`. Do not share the `data` folder. The administrator's password is also written, readable, in `tarkompanion.json`.
 
 ## Good to know
 
-- The first raid on a map draws it, which takes a little while. Later raids use the saved picture. Factory, The Lab and the underground of Ground Zero are drawn as separate floors: the page follows yours, or you pick one. The other outdoor maps show only what is seen from above. Icebreaker has no map.
+- The first raid on a map measures it: first the whole of it, then finer parts from those near you. What is missing at the end of the raid comes in the next ones there. The page paints it, and the Look button chooses style, shadows, sun, height lines, trees and colours. Next to it you switch between 2D and 3D: drag to move, right button or two fingers to turn and tilt. The number beside it is the room the map takes on the disk of the server. Factory, The Lab and the underground of Ground Zero are drawn as separate floors: the page follows yours, or you pick one. Interchange has the outside and the three floors of the mall. The other outdoor maps show only what is seen from above. Icebreaker has no map.
 - During a raid the stash can only be looked at. The one thing you can do from the site is to use a medicine, in the tactical mode.
 - The shots to kill on the ammo page are an estimate, made with the armor formulas and a typical plate of each class. Damage, penetration and the rest are the values in your SPT database.
 - Needed items do not include quests that ask for a weapon built in a certain way.
@@ -96,7 +109,7 @@ To stop the site from opening with the server, put an empty file named `site.txt
 
 ## Update and uninstall
 
-To update, close the game and the server and extract the new archive over the old one. Accounts and settings are kept.
+Tarkompanion can update itself, see [Updates](#updates). To do it by hand, close the game and the server and extract the new archive over the old one. Accounts and settings are kept.
 
 To uninstall, delete `SPT_Runtime\user\mods\Tarkompanion` and `BepInEx\plugins\Tarkompanion`. Your profiles stay as they are. If you registered a `(skip intro)` profile in the launcher, first start the game once with it and make its character: without the mod SPT does not know that edition.
 

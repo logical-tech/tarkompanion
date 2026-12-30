@@ -1,5 +1,5 @@
 import type { BunRequest, Server } from "bun";
-import type { Actions, AdminData, FleaSort, Language, LinkableProfile, Me, OfferKind, PlayerStats, TradeActions } from "../shared/types.ts";
+import type { Actions, AdminData, FleaItemSort, FleaSort, Language, LinkableProfile, Me, OfferKind, PlayerStats, TradeActions } from "../shared/types.ts";
 import { assignProfile, createUser, isAdmin, listUsers, removeUser, resetPassword, syncAdmin } from "./admin.ts";
 import { auth, ipHeader } from "./auth.ts";
 import { bridge, RefusedError, SptOfflineError } from "./bridge.ts";
@@ -8,11 +8,13 @@ import { getIcon } from "./icons.ts";
 import { readLanguage } from "./language.ts";
 import { claimNewcomer, confirmLink, getActiveProfile, getLinkedIds, getProfileIds, LinkError, listNewcomers, startLink, unlinkProfile, useProfile } from "./link.ts";
 import { announce, type SocketData, startLive, websocket } from "./live.ts";
-import { getAmmo, getCatalog, getHideoutPlan, rereadOffers, searchFlea } from "./market.ts";
+import { getAmmo, getCatalog, getHideoutPlan, rereadOffers, searchFlea, searchFleaItems } from "./market.ts";
 import { findPage } from "./pages.ts";
 import { isPlace, readPlan, savePlan } from "./plans.ts";
+import { getRelief } from "./relief.ts";
 import { readRoster } from "./roster.ts";
 import * as trades from "./trades.ts";
+import { applyUpdate, check, choose, forget, getUpdates, hasUpdateNews, installNow, startUpdates } from "./updates.ts";
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 
@@ -109,6 +111,10 @@ const tradeActions: Record<keyof TradeActions, (profileId: string, body: Record<
 const isId = (text: string) => /^[0-9a-f]{24}$/.test(text);
 
 /** For what is big and the same for everybody */
+/** What a game has measured never changes: the address tells which one it is. It comes compressed, and stays so. */
+const sheets = (file: ArrayBuffer) =>
+  new Response(file, { headers: { "Content-Type": "application/octet-stream", "Content-Encoding": "gzip", "Cache-Control": "private, max-age=31536000, immutable" } });
+
 const zipped = (data: unknown) =>
   new Response(Bun.gzipSync(JSON.stringify(data)), { headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" } });
 
@@ -136,6 +142,13 @@ const server = Bun.serve<SocketData>({
       return auth.handler(new Request(request, { headers }));
     },
 
+    // The only thing told to who has not signed in: the land behind that page
+    "/api/relief": async (request: Request) => {
+      const place = new URL(request.url).searchParams.get("place");
+      const file = await getRelief(place !== null && isPlace(place) ? place : null);
+      return file ? new Response(file, { headers: { "Content-Type": "application/octet-stream", "Content-Encoding": "gzip", "Cache-Control": "no-store" } }) : new Response(null, { status: 204 });
+    },
+
     "/api/me": {
       GET: signedIn(async ({ username, userId, profileId }) => {
         const [profiles, roster] = await Promise.all([bridge.profiles().catch(() => null), readRoster()]);
@@ -147,6 +160,8 @@ const server = Bun.serve<SocketData>({
           profiles: getProfileIds(userId).map((id) => ({ id, game: roster?.find((profile) => profile.id === id) ?? null })),
           sptOnline: profiles !== null,
           awaited: roster?.find((profile) => profile.id === profileId && !profile.hasCharacter) ?? null,
+          version: config.version,
+          hasUpdateNews: isAdmin(userId) && hasUpdateNews(),
         } satisfies Me);
       }),
     },
@@ -171,6 +186,13 @@ const server = Bun.serve<SocketData>({
         isAdmin(userId) ? Response.json({ users: listUsers(), profiles: await readRoster() } satisfies AdminData) : fail(403, "not_admin"),
       ),
     },
+    "/api/admin/updates": {
+      GET: signedIn(async ({ userId }) => (isAdmin(userId) ? Response.json(getUpdates()) : fail(403, "not_admin"))),
+    },
+    "/api/admin/updates/mode": adminOnly((body) => choose(String(body.mode ?? ""))),
+    "/api/admin/updates/check": adminOnly(() => check()),
+    "/api/admin/updates/install": adminOnly(() => installNow()),
+    "/api/admin/updates/cancel": adminOnly(() => forget()),
     "/api/admin/create": adminOnly((body) => createUser(String(body.username ?? "").trim(), String(body.password ?? ""))),
     "/api/admin/password": adminOnly((body) => resetPassword(String(body.userId ?? ""), String(body.password ?? ""))),
     "/api/admin/remove": adminOnly((body) => removeUser(String(body.userId ?? ""))),
@@ -335,7 +357,7 @@ const server = Bun.serve<SocketData>({
         const pick = <T extends string>(name: string, allowed: readonly T[], fallback: T) =>
           allowed.find((value) => value === params.get(name)) ?? fallback;
         const item = (name: string) => (isId(params.get(name) ?? "") ? params.get(name)! : "");
-        const page = await searchFlea({
+        const query = {
           language,
           text: (params.get("q") ?? "").slice(0, 80),
           category: params.get("category") ?? "",
@@ -344,10 +366,10 @@ const server = Bun.serve<SocketData>({
           needed: item("needed"),
           kind: pick<OfferKind | "">("kind", ["trader", "player", "bot"], ""),
           sellerId: params.has("mine") ? (profileId ?? "none") : null,
-          sort: pick<FleaSort>("sort", ["price-asc", "price-desc", "ending"], "price-asc"),
           page: Math.max(0, Math.trunc(Number(params.get("page")) || 0)),
-        });
-        return Response.json(page);
+        };
+        if (params.has("items")) return zipped(await searchFleaItems({ ...query, sort: pick<FleaItemSort>("sort", ["best", "name", "offers", "price-asc", "price-desc"], "offers") }));
+        return Response.json(await searchFlea({ ...query, sort: pick<FleaSort>("sort", ["price-asc", "price-desc", "ending"], "price-asc") }));
       }),
     },
 
@@ -489,6 +511,27 @@ const server = Bun.serve<SocketData>({
       }),
     },
 
+    "/api/maps/:name/whole": {
+      GET: signedIn(async ({ request }) => {
+        const name = new URL(request.url).pathname.split("/").at(-2) ?? "";
+        return isPlace(name) ? sheets(await bridge.mapWhole(name)) : fail(404, "not_found");
+      }),
+    },
+
+    "/api/maps/:name/parts": {
+      GET: signedIn(async ({ request }) => {
+        const name = new URL(request.url).pathname.split("/").at(-2) ?? "";
+        return isPlace(name) ? Response.json(await bridge.mapParts(name)) : fail(404, "not_found");
+      }),
+    },
+
+    "/api/maps/:name/parts/:part": {
+      GET: signedIn(async ({ request }) => {
+        const [name = "", , part = ""] = new URL(request.url).pathname.split("/").slice(-3);
+        return isPlace(name) && /^\d{1,4}(-\d{1,4}){2,3}$/.test(part) ? sheets(await bridge.mapPart(name, part)) : fail(404, "not_found");
+      }),
+    },
+
     "/api/trades": {
       GET: signedIn(async ({ profileId }) =>
         profileId ? Response.json(await trades.listTrades(profileId)) : fail(409, "not_linked"),
@@ -522,6 +565,7 @@ const server = Bun.serve<SocketData>({
 startLive(server);
 await syncAdmin();
 setInterval(syncAdmin, 5000);
+startUpdates();
 
 // Opened by the SPT server: close together with it
 const parent = Number(process.argv.find((argument) => argument.startsWith("--parent="))?.split("=")[1]);
@@ -530,6 +574,8 @@ if (parent)
     try {
       process.kill(parent, 0);
     } catch {
+      // Nothing of the mod is in use now
+      applyUpdate();
       process.exit(0);
     }
   }, 1000);

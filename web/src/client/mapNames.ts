@@ -22,8 +22,9 @@ const names: Record<string, string> = {
   labyrinth: "The Labyrinth",
   icebreaker: "Icebreaker",
 };
-/** From the lowest */
+/** From the lowest. Where there is a building in the open, what is around it comes first. */
 export const floorNames: Record<string, string[]> = {
+  interchange: [t("Esterno", "Outside"), "Garage", t("Piano terra", "Ground floor"), t("1° piano", "Upper floor")],
   sandbox: [t("Sotterranei", "Underground"), t("Strade", "Streets")],
   factory4: [t("Tunnel", "Tunnels"), t("Terra", "Ground floor"), t("1° piano", "Upper floor 1"), t("2° piano", "Upper floor 2")],
   factory_event: [t("Tunnel", "Tunnels"), t("Terra", "Ground floor"), t("1° piano", "Upper floor 1"), t("2° piano", "Upper floor 2")],

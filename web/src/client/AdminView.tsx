@@ -1,9 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import type { AdminData, AdminUser, RosterProfile } from "../shared/types.ts";
-import { adminAct, explain, queryClient, useAdmin } from "./api.ts";
+import { adminAct, explain, queryClient, useAdmin, useMe } from "./api.ts";
 import { Glyph } from "./icons.tsx";
 import { t } from "./lang.ts";
+import { UpdatesView } from "./UpdatesView.tsx";
 import { Action, Bones, Choice, Confirm, formatDay, Notice, Problem, SearchField, Sheet, toast } from "./ui.tsx";
 
 /** The name in game, or the one of the launcher until there is a character */
@@ -11,10 +12,10 @@ export const profileName = (profile: RosterProfile | null) => profile?.nickname 
 export const profileNote = (profile: RosterProfile) =>
   [profile.level !== null ? t(`Livello ${profile.level}`, `Level ${profile.level}`) : t("Personaggio da creare", "No character yet"), profile.edition].join(" · ");
 
-function useAdminAct<T extends keyof typeof adminAct>(name: T) {
+export function useAdminAct<T extends keyof typeof adminAct>(name: T) {
   return useMutation({
     mutationFn: (body: Parameters<(typeof adminAct)[T]>[0]) => (adminAct[name] as (body: unknown) => Promise<unknown>)(body),
-    onSettled: () => Promise.all(["admin", "me", "profiles", "newcomers"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
+    onSettled: () => Promise.all(["admin", "me", "profiles", "newcomers", "updates"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
   });
 }
 
@@ -230,8 +231,9 @@ function Users({ data, search }: { data: AdminData; search: string }) {
 
 export function AdminView() {
   const admin = useAdmin();
-  const [part, setPart] = useState<"profiles" | "users">("profiles");
+  const [part, setPart] = useState<"profiles" | "users" | "updates">("profiles");
   const [text, setText] = useState("");
+  const hasNews = useMe().data?.hasUpdateNews;
   const search = text.trim().toLowerCase();
   return (
     <div className="mx-auto grid max-w-3xl gap-5">
@@ -245,13 +247,15 @@ export function AdminView() {
           options={[
             { value: "profiles", label: t("Profili di gioco", "Game profiles") },
             { value: "users", label: t("Utenti", "Users") },
+            { value: "updates", label: hasNews ? t("Aggiornamenti •", "Updates •") : t("Aggiornamenti", "Updates") },
           ]}
         />
-        <SearchField className="min-w-52 flex-1" label={part === "profiles" ? t("Cerca profilo o account", "Search profile or account") : t("Cerca utente", "Search user")} value={text} onChange={setText} />
+        {part !== "updates" && <SearchField className="min-w-52 flex-1" label={part === "profiles" ? t("Cerca profilo o account", "Search profile or account") : t("Cerca utente", "Search user")} value={text} onChange={setText} />}
       </div>
-      {admin.isPending && <Bones label={t("Carico…", "Loading…")} />}
+      {part === "updates" && <UpdatesView />}
+      {part !== "updates" && admin.isPending && <Bones label={t("Carico…", "Loading…")} />}
       {admin.isError && !admin.data && <Notice tone="bad">{explain(admin.error)}</Notice>}
-      {admin.data && <div key={part} className="enter-fade">{part === "profiles" ? <Profiles data={admin.data} search={search} /> : <Users data={admin.data} search={search} />}</div>}
+      {part !== "updates" && admin.data && <div key={part} className="enter-fade">{part === "profiles" ? <Profiles data={admin.data} search={search} /> : <Users data={admin.data} search={search} />}</div>}
     </div>
   );
 }

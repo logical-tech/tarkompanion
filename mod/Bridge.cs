@@ -109,6 +109,19 @@ public class Bridge(
                 return;
             }
 
+            var sheets = (context.Request.Method, parts) switch
+            {
+                ("GET", ["maps", var place, "whole"]) => maps.GetWhole(place),
+                ("GET", ["maps", var place, "parts", var part]) => maps.GetPart(place, part),
+                _ => null,
+            };
+            if (sheets is not null)
+            {
+                context.Response.ContentType = "application/octet-stream";
+                await context.Response.SendFileAsync(sheets, cancellationToken);
+                return;
+            }
+
             if (context.Request.Method == "GET" && parts is ["pictures", var kind, var picked] && quests.GetPicture(kind, picked) is { } image)
             {
                 context.Response.ContentType = Path.GetExtension(image).ToLowerInvariant() == ".png" ? "image/png" : "image/jpeg";
@@ -179,6 +192,7 @@ public class Bridge(
                 ("GET", ["profiles", var id, "atlas", var place]) when Exists(id) && atlas.Names.Contains(place) => Retry(() =>
                     raidQuests.ReadPlace(new MongoId(id), place, context.Request.Query["lang"])
                 ),
+                ("GET", ["maps", var place, "parts"]) => maps.GetPartNames(place),
                 ("GET", ["sketches", var place]) when atlas.Names.Contains(place) => atlas.GetLevel(place)?.Dots ?? [],
                 ("POST", ["profiles", var id, var action]) when Exists(id) => await Act(
                     new MongoId(id),

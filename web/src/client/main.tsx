@@ -296,6 +296,12 @@ function Shell({ me, onManage }: { me: Me; onManage: () => void }) {
         </nav>}
         <div className="flex items-center justify-end gap-2 sm:gap-3">
           <Wallet />
+          {/* A plain link: nothing of PayPal is loaded until it is pressed */}
+          <a href="https://www.paypal.com/donate/?hosted_button_id=SFA562QEY6G66" target="_blank" rel="noopener noreferrer" title={t("Sostieni Tarkompanion con PayPal", "Support Tarkompanion with PayPal")} className="btn-quiet flex shrink-0 items-center gap-1.5 text-sm font-semibold max-sm:px-2 sm:gap-2 sm:text-base">
+            <Glyph name="heart" className="size-5 fill-current text-bad" />
+            Donate
+            <span className="sr-only">{t("con PayPal, si apre in un'altra scheda", "with PayPal, opens in another tab")}</span>
+          </a>
           <AccountMenu me={me} connected={connected} nav={place.place} onNav={(next) => setPlace({ place: next, isOpen: true })} onManage={onManage} />
         </div>
       </header>
@@ -380,8 +386,12 @@ function Account() {
 
 function App() {
   const session = authClient.useSession();
+  // Signing in ends with a new page. Until then the form stays, or it would vanish in the middle of its way out.
+  const wasOut = useRef(false);
+  if (!session.isPending && !session.data) wasOut.current = true;
+  if (wasOut.current) return <SignIn />;
   if (session.isPending) return <Wait />;
-  return session.data ? <Account key={session.data.user.id} /> : <SignIn />;
+  return <Account key={session.data!.user.id} />;
 }
 
 createRoot(document.getElementById("root")!).render(

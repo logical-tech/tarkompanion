@@ -12,6 +12,7 @@ import type {
   Catalog,
   CatalogItem,
   Category,
+  FleaItems,
   FleaPage,
   HideoutPlan,
   HideoutState,
@@ -29,7 +30,7 @@ import type {
   Quest,
   QuestList,
   QuestObjective,
-  Raid,
+  Raid, RaidMap,
   RaidVitals,
   RosterProfile,
   Stash,
@@ -38,6 +39,8 @@ import type {
   MountOption,
   TradeActions,
   TradePage,
+  UpdateMode,
+  UpdateState,
 } from "../shared/types.ts";
 import { LANGUAGE_HEADER } from "../shared/types.ts";
 import { language, t } from "./lang.ts";
@@ -177,6 +180,10 @@ export const adminAct = {
   password: (body: { userId: string; password: string }) => call("/api/admin/password", body),
   remove: (body: { userId: string }) => call("/api/admin/remove", body),
   assign: (body: { profileId: string; userId: string | null }) => call("/api/admin/assign", body),
+  "updates/mode": (body: { mode: UpdateMode }) => call("/api/admin/updates/mode", body),
+  "updates/check": (body: object) => call("/api/admin/updates/check", body),
+  "updates/install": (body: object) => call("/api/admin/updates/install", body),
+  "updates/cancel": (body: object) => call("/api/admin/updates/cancel", body),
 };
 
 export const queryClient = new QueryClient({
@@ -197,6 +204,8 @@ export const useMe = () =>
   });
 /** Profiles come from the launcher and accounts from other pages, without any news */
 export const useAdmin = () => useQuery({ queryKey: ["admin"], queryFn: () => call<AdminData>("/api/admin"), refetchInterval: 5000 });
+/** A download goes on without any news, so it is looked at closely until it is over */
+export const useUpdates = () => useQuery({ queryKey: ["updates"], queryFn: () => call<UpdateState>("/api/admin/updates"), refetchInterval: ({ state: { data } }) => (data?.work ? 700 : 5000) });
 /** Somebody may be making one in the launcher right now */
 export const useNewcomers = () => useQuery({ queryKey: ["newcomers"], queryFn: () => call<RosterProfile[]>("/api/newcomers"), refetchInterval: 3000 });
 export const useProfiles = () =>
@@ -210,11 +219,20 @@ export const useFits = (itemId: string | null) =>
   useQuery({ queryKey: ["fits", itemId], queryFn: () => call<Fit[]>(`/api/fits?item=${itemId}`), enabled: itemId !== null, staleTime: 0 });
 export const useOptions = (parentId: string, slot: string) =>
   useQuery({ queryKey: ["options", parentId, slot], queryFn: () => call<MountOption[]>(`/api/options?${new URLSearchParams({ item: parentId, slot })}`), staleTime: 0 });
-export const useFlea = (params: string) =>
+export const useFlea = (params: string, enabled = true) =>
   useQuery({
     queryKey: ["flea", params],
     queryFn: () => call<FleaPage>(`/api/flea?${params}`),
     placeholderData: keepPreviousData,
+    enabled,
+  });
+/** One line for each item, and how many there are in each category */
+export const useFleaItems = (params: string, enabled = true) =>
+  useQuery({
+    queryKey: ["flea", "items", params],
+    queryFn: () => call<FleaItems>(`/api/flea?items&${params}`),
+    placeholderData: keepPreviousData,
+    enabled,
   });
 
 export const useQuote = (itemId: string, price: number) =>
@@ -360,6 +378,16 @@ export const useAtlasPlace = (name: string | null, isLive: boolean) =>
     queryFn: () => call<AtlasPlace>(`/api/atlas/${name}`),
     enabled: name !== null,
     refetchInterval: (query) => (query.state.data?.complete === false ? 1500 : isLive ? 3000 : 15_000),
+  });
+/** The fine parts of a map there are. More come while somebody plays there, and their count tells when. */
+export const useMapParts = (map: RaidMap) =>
+  useQuery({
+    queryKey: ["map-parts", map.name, map.savedAt, map.done, map.fineDone],
+    queryFn: () => call<string[]>(`/api/maps/${map.name}/parts`),
+    enabled: map.done + (map.fineDone ?? 0) > 0,
+    staleTime: Infinity,
+    gcTime: 10_000,
+    placeholderData: keepPreviousData,
   });
 export const useSketch = (name: string) => useQuery({ queryKey: ["sketch", name], queryFn: () => call<number[]>(`/api/sketches/${name}`), staleTime: Infinity });
 

@@ -220,17 +220,19 @@ export function SearchField({ label, value, onChange, className = "", hotkey = f
 export function Choice<T extends string>(props: {
   label: string;
   hideLabel?: boolean;
+  /** The options share all the room there is */
+  wide?: boolean;
   value: T;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
 }) {
-  const { label, hideLabel, value, options, onChange } = props;
+  const { label, hideLabel, wide = false, value, options, onChange } = props;
   const name = useId();
   const box = useSlider<HTMLDivElement>(value);
   return (
     <fieldset className="min-w-0">
       <legend className={hideLabel ? "sr-only" : "mb-1.5"}>{label}</legend>
-      <div ref={box} className="relative inline-flex max-w-full overflow-x-auto rounded-sm border border-line [scrollbar-width:none]">
+      <div ref={box} className={`relative max-w-full overflow-x-auto rounded-sm border border-line [scrollbar-width:none] ${wide ? "flex *:flex-1" : "inline-flex"}`}>
         <span aria-hidden className="slider inset-y-0 border-b-2 border-brass bg-raised" />
         {options.map((option) => (
           <label

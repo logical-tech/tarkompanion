@@ -7,7 +7,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>Tarkompanion.Client</AssemblyName>
     <RootNamespace>Tarkompanion.Client</RootNamespace>
-    <Version>0.24.0</Version>
+    <Version>0.31.0</Version>
     <!-- Without it the file would contain the folder it was built in -->
     <DebugType>none</DebugType>
     <PathMap>$(MSBuildProjectDirectory)=.</PathMap>

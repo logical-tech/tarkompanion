@@ -91,6 +91,11 @@
     outline: 2px solid var(--color-brass);
     outline-offset: 2px;
   }
+  /* What the browser fills in keeps the colours of the page */
+  input:-webkit-autofill {
+    -webkit-text-fill-color: var(--color-ink);
+    transition: background-color 0s 99999s;
+  }
   input[type="search"]::-webkit-search-cancel-button {
     display: none;
   }
@@ -329,6 +334,100 @@
   background-color: var(--color-onbrass);
 }
 
+/* A slider: the part before the thumb is filled */
+@utility range {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 2.25rem;
+  background: none;
+  cursor: pointer;
+  --fill: calc(0.5625rem + var(--part) * (100% - 1.125rem));
+  &::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--color-brass) var(--fill), var(--color-line) var(--fill));
+  }
+  &::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--color-brass) var(--fill), var(--color-line) var(--fill));
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-top: -7px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-ink);
+    transition: scale var(--quick) var(--ease-soft);
+  }
+  &::-moz-range-thumb {
+    width: 1.125rem;
+    height: 1.125rem;
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-ink);
+  }
+  &:active::-webkit-slider-thumb {
+    scale: 1.15;
+  }
+}
+
+/* A colour to choose, without the frame of the browser */
+@utility well {
+  appearance: none;
+  width: 100%;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 0.125rem;
+  background: none;
+  cursor: pointer;
+  transition: border-color var(--quick) ease-out;
+  &:hover {
+    border-color: var(--color-muted);
+  }
+  &::-webkit-color-swatch-wrapper {
+    padding: 3px;
+  }
+  &::-webkit-color-swatch {
+    border: 0;
+  }
+  &::-moz-color-swatch {
+    border: 0;
+  }
+}
+
+/* Adapted from transitions.dev: what belongs to a switch opens under it, whatever its height */
+.unfold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--base) var(--ease-soft),
+    opacity var(--quick) ease-out;
+}
+.unfold[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.unfold > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* On a phone half of the map stays in sight, to see what changes */
+.look-menu {
+  max-height: 52dvh;
+}
+@media (width >= 48rem) {
+  .look-menu {
+    max-height: calc(100dvh - 11rem);
+  }
+}
+
 .digit {
   position: relative;
   display: inline-block;
@@ -506,6 +605,92 @@
   transition-duration: var(--quick);
 }
 
+/* ---- The pages before a profile is open: the land behind, the form at one side ---- */
+
+.scene-land {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 600ms ease-out;
+}
+.scene-land[data-shown] {
+  opacity: 1;
+}
+/* The land reaches the edge of the window */
+html:has(.scene) {
+  scrollbar-gutter: auto;
+}
+/* Whatever is written stays on the colour of the page */
+.scene-veil {
+  --clear: color-mix(in srgb, var(--color-ground), transparent);
+  --half: color-mix(in srgb, var(--color-ground), transparent 14%);
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--color-ground) 0, var(--half) 27rem, var(--clear) 40rem);
+}
+.scene-veil[data-dense] {
+  background: var(--half);
+}
+@media (width >= 48rem) {
+  .scene-veil,
+  .scene-veil[data-dense] {
+    background: linear-gradient(to right, var(--color-ground) 0, var(--half) 20rem, var(--clear) 40rem);
+  }
+}
+.scene .field {
+  background-color: color-mix(in srgb, var(--color-ground), transparent 15%);
+}
+.wordmark {
+  font-size: clamp(2.75rem, 13vw, 4.25rem);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.wordmark > span {
+  display: inline-block;
+}
+.wordmark > span,
+.scene-in {
+  animation: rise-far 700ms var(--ease-soft) backwards;
+}
+@keyframes rise-far {
+  from {
+    opacity: 0;
+    translate: 0 0.9rem;
+  }
+}
+/* Signed in: the form steps aside, the camera goes down, and the next page starts from the same colour */
+.scene-column {
+  transition:
+    opacity 300ms ease-out,
+    translate 500ms var(--ease-soft);
+}
+.scene-side {
+  transition: opacity 300ms ease-out;
+}
+.scene-cover {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: var(--color-ground);
+  opacity: 0;
+  transition: opacity 400ms ease-in 520ms;
+}
+.scene[data-leaving] .scene-column {
+  opacity: 0;
+  translate: -1.5rem 0;
+}
+.scene[data-leaving] .scene-side {
+  opacity: 0;
+}
+.scene[data-leaving] .scene-cover {
+  opacity: 1;
+}
+
 /* Changing theme fades the whole page at once, instead of each surface at its own speed */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -523,6 +708,15 @@
   .enter-left {
     animation-name: appear;
   }
+  .wordmark > span {
+    animation: none;
+  }
+  .scene-in {
+    animation-name: appear;
+  }
+  .scene[data-leaving] .scene-column {
+    translate: 0;
+  }
   .enter-shake,
   .bone,
   .drawing-dot,
@@ -533,6 +727,7 @@
   .meter > *,
   .sidebar,
   .beside,
+  .unfold,
   .switch-thumb {
     transition: none;
   }

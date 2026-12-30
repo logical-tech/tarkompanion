@@ -7,6 +7,7 @@ using Comfort.Common;
 using EFT;
 using SPTushonka.Common.Http;
 using Tarkompanion.Client.Map;
+using UnityEngine;
 
 namespace Tarkompanion.Client;
 
@@ -27,11 +28,20 @@ internal class RaidWatch
 
     private record UseCall(string Id, string Item);
 
+    /// <summary>
+    ///     What the map still needs: all of it, or one part, or nothing for now when both are missing. All of it together with a
+    ///     part means that there is a map in the frame of that part, and only the inside of a building is not in it.
+    /// </summary>
+    private record MapNeed(bool Whole, MapPart? Part);
+
+    /// <summary>Floor, column and row of the part, and the frame these are counted in</summary>
+    private record MapPart(int Floor, int Column, int Row, float MinX, float MinZ, float SizeX, float SizeZ, int Turn, int Width, int Height, int Level = 0);
+
     /// <summary>Watched is true while a page of the site shows how this player is, and Use is a medicine chosen there</summary>
-    private record PositionAnswer(bool HasMap, List<string>? People, List<FlareLight>? Flares, bool Watched = false, UseCall? Use = null);
+    private record PositionAnswer(int Map, List<string>? People, List<FlareLight>? Flares, bool Watched = false, UseCall? Use = null);
 
     private Task? _drawing;
-    private float _progress;
+    private float? _progress;
     private DateTime _nextTry;
     private DateTime _raidStart;
     private string? _location;
@@ -119,10 +129,11 @@ internal class RaidWatch
                 }
 
                 _people = [.. answer?.People ?? []];
-                if (answer is { HasMap: false } && drawable && _drawing is null or { IsCompleted: true } && DateTime.UtcNow >= _nextTry)
+                // A server that says nothing about it does not know maps like these
+                if (answer?.Map == LevelMap.Version && drawable && _drawing is null or { IsCompleted: true } && DateTime.UtcNow >= _nextTry)
                 {
                     _nextTry = DateTime.UtcNow + _retry;
-                    _progress = 0;
+                    _progress = null;
                     _drawing = Draw(world, location, stop);
                 }
 
@@ -271,42 +282,97 @@ internal class RaidWatch
         return !location.Equals("icebreaker", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>The whole level first, then part after part from the nearest, as the server asks for them. What is done stays done.</summary>
     private async Task Draw(GameWorld world, string location, CancellationToken stop)
     {
+        var parts = 0;
+        var since = DateTime.UtcNow;
+        var place = $"location={Uri.EscapeDataString(location)}&version={LevelMap.Version}";
         try
         {
-            // Exits mark the edges of the level, but may load late
-            var needsExits = DateTime.UtcNow - _raidStart < TimeSpan.FromMinutes(1);
-            var map = await LevelMap.Draw(world, location, needsExits, progress => _progress = progress, stop);
-            if (map is not var (frame, changes, png))
+            var level = new LevelMap(world, location, stop);
+            while (true)
             {
-                return;
-            }
+                level.CheckWorld();
+                MapNeed? need;
+                using (var asked = await Send($"/webfleagame/mapneed?{place}&levels={LevelMap.Levels}&floors={level.Floors}", null, stop))
+                {
+                    asked.EnsureSuccessStatusCode();
+                    need = JsonSerializer.Deserialize<MapNeed>(await asked.Content.ReadAsStringAsync(stop), _json);
+                }
 
-            var query = string.Create(
-                CultureInfo.InvariantCulture,
-                $"location={Uri.EscapeDataString(location)}&width={frame.Width}&height={frame.Height}&minX={frame.MinX}&minZ={frame.MinZ}&sizeX={frame.SizeX}&sizeZ={frame.SizeZ}&turn={frame.Turn}&version={LevelMap.Version}"
-            );
-            foreach (var change in changes)
-            {
-                query += string.Create(CultureInfo.InvariantCulture, $"&change={change}");
-            }
+                if (need is { Whole: true })
+                {
+                    _progress = 0;
+                    // Exits mark the edges of the level, but may load late
+                    var needsExits = DateTime.UtcNow - _raidStart < TimeSpan.FromMinutes(1);
+                    (Vector2, Vector2)? known = need.Part is { } old ? (new Vector2(old.MinX, old.MinZ), new Vector2(old.MinX + old.SizeX, old.MinZ + old.SizeZ)) : null;
+                    if (await level.DrawWhole(needsExits, known, progress => _progress = progress) is not var (frame, detail, changes, file))
+                    {
+                        return;
+                    }
 
-            var content = new ByteArrayContent(png);
-            content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
-            using var response = await Send($"/webfleagame/map?{query}", content, stop);
-            response.EnsureSuccessStatusCode();
-            Plugin.Logger.LogInfo($"map of {location} drawn: {frame.Width}x{frame.Height}, {png.Length / 1024} KB");
+                    var query = string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{place}&width={frame.Width}&height={frame.Height}&minX={frame.MinX}&minZ={frame.MinZ}&sizeX={frame.SizeX}&sizeZ={frame.SizeZ}&turn={frame.Turn}&detailWidth={detail.Width}&detailHeight={detail.Height}"
+                    );
+                    foreach (var change in changes)
+                    {
+                        query += string.Create(CultureInfo.InvariantCulture, $"&change={change}");
+                    }
+
+                    if (level.Building is { } building)
+                    {
+                        query += string.Concat(building.Changes.Select(change => string.Create(CultureInfo.InvariantCulture, $"&inside={change}")));
+                        query += string.Concat(
+                            building.Wings.Select(wing => string.Create(CultureInfo.InvariantCulture, $"&area={wing.MinX},{wing.MinZ},{wing.MaxX},{wing.MaxZ},{wing.Floors.Length}"))
+                        );
+                    }
+
+                    await SendMap($"/webfleagame/map?{query}", file, stop);
+                    _progress = null;
+                    Plugin.Logger.LogInfo($"map of {location} drawn: {frame.Width}x{frame.Height}, {file.Length / 1024} KB");
+                }
+                else if (need?.Part is { } part)
+                {
+                    var grid = new Frame(part.MinX, part.MinZ, part.SizeX, part.SizeZ, part.Turn, part.Width, part.Height);
+                    var file = await level.DrawPart(grid, part.Floor, part.Column, part.Row);
+                    await SendMap($"/webfleagame/mappart?{place}&level={part.Level}&floor={part.Floor}&column={part.Column}&row={part.Row}", file, stop);
+                    parts++;
+                }
+                else
+                {
+                    // All done, or somebody else in the raid is at the last ones
+                    _nextTry = DateTime.UtcNow.AddSeconds(30);
+                    return;
+                }
+            }
         }
         catch (OperationCanceledException)
         {
-            Plugin.Logger.LogInfo($"map of {location} not finished, it will be drawn in the next raid there");
+            Plugin.Logger.LogInfo($"map of {location} not finished, it will go on in the next raid there");
         }
         catch (Exception exception)
         {
             _nextTry = DateTime.UtcNow.AddMinutes(1);
             Plugin.Logger.LogWarning($"map of {location} not drawn: {exception}");
         }
+        finally
+        {
+            _progress = null;
+            if (parts > 0)
+            {
+                Plugin.Logger.LogInfo($"map of {location}: {parts} parts drawn in {(DateTime.UtcNow - since).TotalSeconds:0} seconds");
+            }
+        }
+    }
+
+    private static async Task SendMap(string address, byte[] file, CancellationToken stop)
+    {
+        var content = new ByteArrayContent(file);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using var response = await Send(address, content, stop);
+        response.EnsureSuccessStatusCode();
     }
 
     internal static async Task<HttpResponseMessage> Send(string path, HttpContent? content, CancellationToken stop)

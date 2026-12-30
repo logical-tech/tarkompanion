@@ -1,24 +1,27 @@
 import { useMutation } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Me } from "../shared/types.ts";
 import { authClient, claimLink, confirmLink, explain, queryClient, startLink, unlinkProfile, useNewcomers, useProfiles } from "./api.ts";
 import { AdminView, profileName, profileNote } from "./AdminView.tsx";
 import { Action, Bones, Choice, Confirm, Notice, Problem, Toast } from "./ui.tsx";
+import { isStill } from "./motion.ts";
+import { Scene, useBackdrop } from "./Scene.tsx";
 import { openProfile, restart, signOut } from "./session.ts";
-import { language, languages, setLanguage, t } from "./lang.ts";
+import { t } from "./lang.ts";
 
+/** The steps after signing in, before a stash is open */
 function Card({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
+  const backdrop = useBackdrop(true);
   return (
-    <main key={title} className="enter mx-auto grid min-h-dvh w-full max-w-md content-center gap-6 p-5">
-      <header className="grid gap-2">
-        <h1 className="text-3xl font-semibold text-balance">{title}</h1>
-        <p className="text-muted text-pretty">{intro}</p>
-      </header>
-      {children}
-      <div className="justify-self-center">
-        <Choice hideLabel label={t("Lingua", "Language")} value={language} options={languages} onChange={setLanguage} />
+    <Scene backdrop={backdrop} isDense>
+      <div key={title} className="enter grid gap-6">
+        <header className="grid gap-2">
+          <h1 className="text-3xl font-semibold text-balance">{title}</h1>
+          <p className="text-muted text-pretty">{intro}</p>
+        </header>
+        {children}
       </div>
-    </main>
+    </Scene>
   );
 }
 
@@ -34,60 +37,102 @@ const signInErrors: Record<string, string> = {
   PASSWORD_TOO_SHORT: t("La password deve avere almeno 8 caratteri.", "The password needs at least 8 characters."),
 };
 
+/** How long the way down to the map takes, before the page of the profile opens */
+const DIVE = 950;
+const wait = (milliseconds: number) => new Promise((done) => setTimeout(done, milliseconds));
+
+const Wordmark = () => (
+  <h1 aria-label="Tarkompanion" className="wordmark">
+    {[..."Tarkompanion"].map((letter, index) => <span key={index} aria-hidden style={{ animationDelay: `${200 + index * 28}ms` }}>{letter}</span>)}
+  </h1>
+);
+
+type Way = "known" | "new";
+
 export function SignIn() {
-  const [isNew, setIsNew] = useState(false);
+  const backdrop = useBackdrop(false);
+  const [way, setWay] = useState<Way>("known");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
+  const [isShown, setIsShown] = useState(false);
+  const [hasCaps, setHasCaps] = useState(false);
+  const password = useRef<HTMLInputElement>(null);
+  const isNew = way === "new";
+
+  // While the server answers the land keeps searching
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(() => backdrop.wave(), 550);
+    return () => clearInterval(timer);
+  }, [busy]);
+
+  const refuse = async () => {
+    for (let count = 0; count < 3; count++) {
+      backdrop.wave(0, true);
+      await wait(110);
+    }
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const username = String(form.get("username")).trim();
-    const password = String(form.get("password"));
+    const secret = String(form.get("password"));
     setBusy(true);
     setError("");
     const result = await (isNew
       ? // Better Auth wants an email. Nobody is ever written to, so one is made from the name
-        authClient.signUp.email({ username, password, name: username, email: `${username.toLowerCase()}@webflea.local` })
+        authClient.signUp.email({ username, password: secret, name: username, email: `${username.toLowerCase()}@webflea.local` })
       : // The administrator has an email, the others a name
         username.includes("@")
-        ? authClient.signIn.email({ email: username, password })
-        : authClient.signIn.username({ username, password })
+        ? authClient.signIn.email({ email: username, password: secret })
+        : authClient.signIn.username({ username, password: secret })
     ).catch(() => ({ error: { code: "", status: 0 } }));
-    setBusy(false);
     if (result.error) {
       const { code, status } = result.error;
+      setBusy(false);
       setError(
         status === 429
           ? t("Troppi tentativi. Aspetta un attimo e riprova.", "Too many attempts. Wait a moment and try again.")
           : (signInErrors[code ?? ""] ?? t("Accesso non riuscito. Riprova.", "Could not sign in. Try again.")),
       );
+      void refuse();
+      password.current?.select();
       return;
     }
+    // Still busy, so nothing can be pressed on the way
+    setIsLeaving(true);
+    backdrop.look("dive");
+    if (!isStill()) await wait(DIVE);
     restart();
   };
 
   return (
-    <Card
-      title={isNew ? t("Crea il tuo account", "Create your account") : t("Entra in Tarkompanion", "Sign in to Tarkompanion")}
-      intro={t("Stash e mercato del vostro server SPT, dal browser. L'account è solo di questo sito: non usare la password di Tarkov.", "The stash and market of your SPT server, in the browser. This account is only for this site: don't use your Tarkov password.")}
-    >
-      <form onSubmit={submit} className="grid gap-4">
-        <label className="grid gap-1.5">
-          {isNew ? t("Nome utente", "Username") : t("Nome utente o email", "Username or email")}
-          <input name="username" className="field" autoComplete="username" autoCapitalize="none" spellCheck={false} required minLength={3} {...(isNew && { maxLength: 24, pattern: "[A-Za-z0-9_.]+", title: t("Lettere, numeri, punti e trattini bassi", "Letters, numbers, dots and underscores") })} />
-        </label>
-        <label className="grid gap-1.5">
-          Password
-          <input name="password" type="password" className="field" autoComplete={isNew ? "new-password" : "current-password"} required minLength={8} />
-        </label>
-        {error && <Problem>{error}</Problem>}
-        <Action type="submit" busy={busy} busyLabel={t("Un attimo…", "One moment…")}>{isNew ? t("Crea account", "Create account") : t("Entra", "Sign in")}</Action>
+    <Scene backdrop={backdrop} isLeaving={isLeaving}>
+      <header>
+        <Wordmark />
+        <p className="scene-in mt-3 max-w-xs text-pretty text-muted" style={{ animationDelay: "520ms" }}>{t("Stash, mercato e mappe del vostro server SPT, dal browser.", "The stash, market and maps of your SPT server, in the browser.")}</p>
+      </header>
+      <form onSubmit={submit} onInvalidCapture={() => backdrop.wave(0, true)} className="scene-in grid gap-4" style={{ animationDelay: "640ms" }}>
+        <Choice hideLabel wide label={t("Hai già un account?", "Do you have an account?")} value={way} options={[{ value: "known", label: t("Entra", "Sign in") }, { value: "new", label: t("Primo accesso", "First time") }]} onChange={(next) => { setWay(next); setError(""); backdrop.look(next === "new" ? "third" : "all"); }} />
+        <div className="grid gap-1.5">
+          <label htmlFor="sign-name">{isNew ? t("Nome utente", "Username") : t("Nome utente o email", "Username or email")}</label>
+          <input id="sign-name" name="username" className="field h-12" autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} required minLength={3} onFocus={() => backdrop.look("first")} onInput={(event) => backdrop.wave(event.currentTarget.value.length)} {...(isNew && { maxLength: 24, pattern: "[A-Za-z0-9_.]+", title: t("Lettere, numeri, punti e trattini bassi", "Letters, numbers, dots and underscores") })} />
+        </div>
+        <div className="grid">
+          <label htmlFor="sign-password" className="mb-1.5">Password</label>
+          <div className="relative">
+            <input ref={password} id="sign-password" name="password" type={isShown ? "text" : "password"} className="field h-12 w-full pr-24" autoComplete={isNew ? "new-password" : "current-password"} autoCapitalize="none" spellCheck={false} required minLength={8} aria-describedby={isNew ? "sign-hint" : undefined} onFocus={() => backdrop.look("second")} onBlur={() => setHasCaps(false)} onKeyUp={(event) => setHasCaps(event.getModifierState("CapsLock"))} onInput={(event) => backdrop.wave(event.currentTarget.value.length)} />
+            <button type="button" className="pressable absolute inset-y-0.5 right-0.5 min-w-20 rounded-sm px-3 text-sm text-muted hover:text-ink" aria-pressed={isShown} aria-label={t("Mostra la password", "Show the password")} onClick={() => setIsShown(!isShown)}>{isShown ? t("Nascondi", "Hide") : t("Mostra", "Show")}</button>
+          </div>
+          <div className="unfold" data-open={hasCaps || undefined} aria-live="polite"><p className="text-sm text-brass"><span className="block pt-1.5">{hasCaps && t("Il blocco maiuscole è attivo.", "Caps Lock is on.")}</span></p></div>
+          <div className="unfold" data-open={isNew || undefined} aria-hidden={!isNew}><p id="sign-hint" className="text-sm text-pretty text-muted"><span className="block pt-1.5">{t("Almeno 8 caratteri. L'account vale solo su questo sito: non usare la password di Tarkov.", "At least 8 characters. This account is only for this site: don't use your Tarkov password.")}</span></p></div>
+          <div className="unfold" data-open={!!error || undefined}><div>{error && <div className="pt-3"><Problem>{error}</Problem></div>}</div></div>
+        </div>
+        <Action type="submit" className="btn h-12" busy={busy} busyLabel={t("Un attimo…", "One moment…")}>{isNew ? t("Crea account", "Create account") : t("Entra", "Sign in")}</Action>
       </form>
-      <button type="button" className="btn-quiet" onClick={() => { setIsNew(!isNew); setError(""); }}>
-        {isNew ? t("Ho già un account", "I already have an account") : t("È la prima volta: crea un account", "First time here: create an account")}
-      </button>
-    </Card>
+    </Scene>
   );
 }
 

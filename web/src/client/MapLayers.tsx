@@ -47,15 +47,15 @@ function Switch({ label, hint, color, isOn, onChange }: { label: string; hint: s
   );
 }
 
-export const colors = { me: "#ffd166", mates: "#5ee0c0", quests: "#dba8ff", flare: "#ff6a5a", route: "#f4f1e4" };
+export const colors = { me: "#ffd166", mates: "#5ee0c0", quests: "#dba8ff", flare: "#ff6a5a", route: "#f4f1e4", exit: "#8ff06a", exitClosed: "#ffb35c", points: "#7fd4ff" };
 
 /** Mates is null when the game does not tell about them. Outside a raid there is nobody to show. */
 export function LayerMenu({ layers, isLive, mates, quests, stops, onChange }: { layers: Layers; isLive: boolean; mates: number | null; quests: number; stops: number; onChange: (part: Partial<Layers>) => void }) {
   const { isOpen, setIsOpen, box, button, onBlur } = useDropdown();
   const hidden = [...(isLive ? [layers.me, layers.mates] : []), layers.quests, layers.route].filter((isOn) => !isOn).length;
   return (
-    <div ref={box} className="relative ml-auto shrink-0" onBlur={onBlur}>
-      <button ref={button} type="button" aria-expanded={isOpen} className="btn-quiet flex items-center gap-2 aria-expanded:bg-raised" onClick={() => setIsOpen(!isOpen)}>
+    <div ref={box} className="relative shrink-0" onBlur={onBlur}>
+      <button ref={button} type="button" aria-expanded={isOpen} className="btn-quiet flex items-center gap-2 aria-expanded:bg-raised max-sm:px-2" onClick={() => setIsOpen(!isOpen)}>
         <Glyph name="layers" />
         {t("Mostra", "Show")}
         {hidden > 0 && <span className="text-sm text-muted">{hidden === 1 ? t("1 nascosto", "1 hidden") : t(`${hidden} nascosti`, `${hidden} hidden`)}</span>}

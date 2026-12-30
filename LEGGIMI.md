@@ -25,11 +25,13 @@ Se SPT non è in `C:\spt\SPT_Runtime`, imposta la variabile `SPT_DIR`. Le altre 
 - **Ritira tutto** (pagina Posta) mette nello stash tutto quello che ci sta. Il resto rimane nella posta e il sito dice quanti oggetti sono.
 - Gli acquisti e le vendite ai trader arrivano subito nello stash. L'incasso delle vendite sul flea e gli oggetti ritirati arrivano **per posta**: li ritiri dalla pagina Posta o nel gioco.
 - Per comprare da giocatori e bot, o vendere sul flea, serve il livello 15. Alcuni oggetti ne chiedono uno più alto. Sono le regole di SPT.
+- **Flea**: una riga per oggetto, con il prezzo più basso e chi lo vende. Un clic apre tutte le sue offerte, e si compra da lì. "Anche baratto" vuol dire che qualcuno lo scambia con altri oggetti. Le intestazioni della tabella cambiano l'ordine; di lato ci sono solo le categorie con qualcosa in vendita. In "Giocatori", "Le mie" e "Cerca richiesti" le offerte restano una per riga.
 - Vendendo puoi scegliere "Solo i giocatori": i bot non compreranno l'offerta.
 - **Regali e scambi** (pagina Scambi, o "Regala o scambia" su un oggetto): un regalo parte subito e non si può riprendere; uno scambio aspetta che l'altro accetti, e fino ad allora gli oggetti restano a chi li offre. Arriva tutto per posta e resta lì 60 giorni.
 - Chi dà qualcosa non deve essere in raid, e se ha Tarkov aperto gli serve la mod. Chi riceve può fare quello che vuole.
 - I regali si possono fare a qualunque profilo del server. Per gli scambi l'altro deve avere un account sul sito.
 - Per spostare: trascina, anche dentro e fuori dai contenitori. Su PC `R` ruota ed `Esc` annulla; sul telefono tieni premuto l'oggetto finché vibra. Oppure apri l'oggetto e premi "Sposta".
+- **Accesso**: dietro al modulo c'è il rilievo di una mappa misurata nelle vostre raid, scelta a caso (senza mappe misurate, colline inventate). Chi non ha ancora fatto l'accesso riceve solo quella forma, a bassa risoluzione, e il nome della mappa: la prepara `web/src/server/relief.ts`. Con il movimento ridotto del sistema resta ferma.
 - **Tema**: Classico oppure OLED (nero vero, colori più morbidi), dal pulsante in alto a destra. Resta su quel dispositivo.
 - **Più profili**: un account può avere più profili di gioco. Dal pulsante in alto a destra si passa dall'uno all'altro, e con "Aggiungi o gestisci" si collegano e si scollegano. Il profilo in uso si ricorda per ogni browser.
 - **Sezioni**: di lato o in alto, dallo stesso menu. Quelle di lato spariscono del tutto con il pulsante in alto a sinistra. Sul telefono restano in basso.
@@ -118,9 +120,15 @@ La pagina Mappa mostra dove sei durante la raid, solo sul sito: nel gioco compai
 
 - Fuori dalla raid si può guardare qualunque mappa. Finché nessuno ci ha giocato è uno schizzo ricavato dai posti del loot; zone delle quest e uscite compaiono dopo la prima raid lì (`mod/Atlas.cs`).
 - Con Pianifica si disegna un percorso toccando quest, uscite o punti qualsiasi. Resta salvato sul server per profilo e mappa, quindi lo ritrovi in raid anche dal telefono.
-- La prima volta che qualcuno gioca una zona, il suo gioco disegna la mappa e la manda al server. Da lì in poi è pronta per tutti.
-- Le mappe sono in `user\mods\Tarkompanion\maps`. Per ridisegnarne una, a server spento cancella i suoi due file (`.png` e `.json`).
-- Factory e The Lab hanno una mappa per piano, e Ground Zero ha anche i sotterranei: il sito segue il tuo piano, oppure ne scegli un altro. Le altezze sono in `client/Map/IndoorLevel.cs` e `client/Map/Basement.cs`. Le altre mappe all'aperto mostrano solo la vista dall'alto. Manca solo Icebreaker. Se cambi il disegno, alza `Version` in `LevelMap.cs` e in `mod/Maps.cs`: le mappe vecchie vengono rifatte.
+- La prima volta che qualcuno gioca una zona, il suo gioco misura il livello (altezze, terreno, materiali, alberi, acqua) e lo manda al server: prima tutta la mappa, poi i riquadri fini a 10-20 cm per pixel, da quelli vicino al giocatore, e lì intorno quelli finissimi, grandi un quarto e a 5-10 cm. Se la raid finisce prima, si riprende alla prossima. Due giocatori nella stessa raid si dividono i riquadri. Serve la mod `client/` 0.25.0; per i finissimi la 0.26.0, che completa anche le mappe già fatte.
+- I colori li mette la pagina (`web/src/client/mapPaint.ts`, con la scheda grafica): il pulsante Aspetto sceglie stile, ombre, sole, rilievo, alberi, curve di livello, bordi, acqua, trama del terreno e colori. Le scelte restano nel browser. Da vicino i bordi sono dipinti come curve, più fini dei dati.
+- Accanto ad Aspetto si passa da 2D a 3D. In 3D si trascina per spostarsi; tasto destro (o Maiusc) per girare e inclinare, due dita sul telefono; la bussola rimette il nord in alto. Da tastiera: frecce, Maiusc più frecce, + e −. Punti, flare e percorso si mettono anche lì. Le altezze si accentuano da Aspetto. Le case sono piene sotto il tetto: dall'alto il gioco misura solo ciò che sta più in alto (`mapCamera.ts`, `mapShaders.ts`). All'aperto le cose sottili (travi, recinti, lampioni, tronchi) sono staccate dal terreno e disegnate come pezzi a sé, così non diventano aghi (`mapSlim.ts`).
+- Accanto a 2D e 3D c'è lo spazio che la mappa occupa sul disco del server: cresce mentre arrivano i dettagli. Serve la mod `mod/` 0.27.0.
+- Uscite, obiettivi, punti e nomi dei luoghi hanno una targhetta scura, uguale su ogni stile. I nomi si spostano per non coprirsi; se non c'è posto, quello di un luogo compare avvicinandosi (`MapMarks.tsx`).
+- Le mappe sono in `user\mods\Tarkompanion\maps`. Per rifarne una, a server spento cancella i suoi due file (`.bin` e `.json`): i riquadri vecchi se ne vanno da soli. Quelle fatte prima della 0.25.0 sono immagini (`.png`) e restano visibili finché una raid non le rifà.
+- Factory e The Lab hanno una mappa per piano, e Ground Zero ha anche i sotterranei: il sito segue il tuo piano, oppure ne scegli un altro. Le altezze sono in `client/Map/IndoorLevel.cs` e `client/Map/Basement.cs`. Interchange ha l'esterno e i tre piani del centro commerciale. Le altre mappe all'aperto mostrano solo la vista dall'alto. Manca solo Icebreaker. Se cambi quello che il gioco misura, alza `Version` in `LevelMap.cs` e in `mod/Maps.cs`: le mappe vecchie vengono rifatte.
+- Mentre il sito ti segue, il piano cambia da solo. Quello scelto a mano resta finché non cambi piano in raid, o finché non premi Segui me.
+- I piani di Interchange (rettangoli delle ali e altezze) sono in `client/Map/Building.cs`, uguali in `mod/Maps.cs` (`Building.Interchange`). Una mappa misurata prima della 0.28.0 tiene i suoi dettagli e riceve l'interno alla prossima raid. Servono `client/` e `mod/` 0.28.0.
 - Accanto alla mappa c'è chi è nel raid: giocatori vivi (tu, gli amici, i PMC simulati), Scav, e quali boss, goon, cultisti e altri sono comparsi o sono stati eliminati. Sono solo conteggi: le posizioni dei bot non partono mai dal gioco. Serve la mod `client/` 0.12.0.
 - Le uscite sono verdi se pronte, arancioni se hanno una condizione. Quelle segrete non compaiono.
 - Con Fika si vedono anche gli altri giocatori del server nella stessa raid, col nome. Chi è una persona lo dice il server al gioco, con l'elenco dei profili (`mod/People.cs`): il sito e la mod non usano niente di Fika, quindi funzionano anche senza. L'host headless non compare. Si vedono tutti, anche se giocate uno contro l'altro. Serve la mod `client/` 0.13.0.
@@ -148,6 +156,16 @@ Dopo ogni modifica la mod confronta lo stash del gioco con quello del server: se
 - La password è leggibile da chi può aprire il file: usane una solo per questo e non condividere il file.
 - L'amministratore ha una voce in più, **Amministrazione**: tutti i profili del server con il loro account, da assegnare, spostare o scollegare senza codici, e tutti gli utenti, da creare, eliminare o a cui cambiare password. Può avere profili di gioco suoi come gli altri.
 - Un profilo eliminato dal launcher non blocca più il suo account: se ne può collegare subito un altro.
+
+### Aggiornamenti
+
+In Amministrazione, Aggiornamenti scegli se Tarkompanion cerca versioni nuove su GitHub: **Mai** (com'è finché non scegli), **Avvisami e basta** o **Installa da solo**. Controlla all'avvio del server e ogni 12 ore.
+
+- L'installazione avviene quando chiudi il server SPT, perché prima i file sono in uso. Se un file non si può cambiare torna tutto com'era, e riprova la volta dopo.
+- L'archivio deve avere l'impronta SHA-256 pubblicata con la versione, ed essere fatto per il tuo SPT.
+- Si aggiorna solo questo PC: gli amici copiano ancora a mano la cartella `BepInEx`.
+- Una copia che gira dai sorgenti, con `site.txt`, avvisa e basta.
+- Le versioni si installano da sole solo se nella release su GitHub c'è anche `update.json`, che `bun run release` scrive accanto allo zip. La 0.24.0 e le precedenti non sanno aggiornarsi.
 
 ## Profili nuovi dal launcher
 

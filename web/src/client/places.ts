@@ -1,7 +1,7 @@
 // Names of places from tarkov.dev, MIT licence, see LICENSE-tarkov-dev.txt
 
-/** Metres of the game world. From and to are heights, given where places lie one above the other. The most important first. */
-export type Place = { name: string; x: number; z: number; from?: number; to?: number };
+/** Metres of the game world. From and to are heights, given where places lie one above the other. Large ones are named on the roof too. The most important first. */
+export type Place = { name: string; x: number; z: number; from?: number; to?: number; isLarge?: boolean };
 
 export const places: Record<string, Place[]> = {
   tarkovstreets: [
@@ -137,9 +137,9 @@ export const places: Record<string, Place[]> = {
     { name: "Garage B", x: 47, z: -112, from: -1000, to: 24 },
     { name: "Garage C", x: 0, z: 47, from: -1000, to: 24 },
     { name: "Garage D", x: 20, z: 138, from: -1000, to: 24 },
-    { name: "IDEA", x: -34, z: -235, from: 25, to: 34 },
-    { name: "Goshan", x: -115, z: -45, from: 25, to: 34 },
-    { name: "OLI", x: -28, z: 140, from: 25, to: 34 },
+    { name: "IDEA", x: -34, z: -235, from: 25, to: 34, isLarge: true },
+    { name: "Goshan", x: -115, z: -45, from: 25, to: 34, isLarge: true },
+    { name: "OLI", x: -28, z: 140, from: 25, to: 34, isLarge: true },
     { name: "Nortex", x: 87, z: -165, from: 25, to: 34 },
     { name: "TRend", x: 60, z: -152, from: 25, to: 34 },
     { name: "Mode7", x: 69.5, z: -134, from: 25, to: 34 },

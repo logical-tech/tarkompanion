@@ -263,17 +263,40 @@ export type Quest = QuestHead & {
 
 export type FleaSort = "price-asc" | "price-desc" | "ending";
 export type FleaPage = { offers: Offer[]; total: number; page: number; pageSize: number };
+/** Best is the closest to the text that was searched */
+export type FleaItemSort = "best" | "name" | "offers" | "price-asc" | "price-desc";
+/** An item on sale. Lowest is the cheapest offer for money, or the cheapest barter when there is nothing else. */
+export type FleaItem = { tpl: string; offers: number; lowest: Offer; hasBarter: boolean };
+/** Counts are the items of each category, without what is inside its children, whatever category is being looked at */
+export type FleaItems = { items: FleaItem[]; total: number; page: number; pageSize: number; counts: Record<string, number> };
 
 /** A profile of SPT, also one just made in the launcher, which has no character yet. Name is the one of the launcher. */
 export type RosterProfile = { id: string; name: string; nickname: string | null; level: number | null; edition: string; skipsIntro: boolean; hasCharacter: boolean; /** Made in the last hour */ isNew: boolean };
 /** One of an account. Null when it is no longer on the server, or the server is off. */
 export type OwnProfile = { id: string; game: RosterProfile | null };
 /** The linked profile is the one in use. Awaited is the same, as long as the game has not made its character. */
-export type Me = { username: string; isAdmin: boolean; profile: GameProfile | null; linkedProfileId: string | null; profiles: OwnProfile[]; sptOnline: boolean; awaited: RosterProfile | null };
+export type Me = { username: string; isAdmin: boolean; profile: GameProfile | null; linkedProfileId: string | null; profiles: OwnProfile[]; sptOnline: boolean; awaited: RosterProfile | null; /** Of the site: a page left open since the one before has to load again */ version: string; /** For the administrator: an update waits for a word */ hasUpdateNews: boolean };
 /** Email only for the administrator, since the others sign in by name */
 export type AdminUser = { id: string; name: string; email: string | null; isAdmin: boolean; createdAt: number; /** Where it is signed in */ devices: number; profileIds: string[] };
 /** Profiles is null while the SPT server is off */
 export type AdminData = { users: AdminUser[]; profiles: RosterProfile[] | null };
+/** Never asks GitHub, only tells about a new version, or also puts it in place */
+export type UpdateMode = "never" | "tell" | "install";
+export type UpdateState = {
+  current: string;
+  /** Null until the administrator has chosen */
+  mode: UpdateMode | null;
+  checkedAt: number | null;
+  /** Only when newer. By hand when it runs from the source, has no list of its files, or is for another SPT. */
+  latest: { version: string; size: number; notes: string; byHand: "source" | "files" | "spt" | null } | null;
+  /** Downloaded, waiting for the SPT server to close */
+  ready: string | null;
+  /** The last one put in place from here, while it is the one in use */
+  installed: { version: string; at: number } | null;
+  work: "check" | "download" | null;
+  progress: number;
+  problem: "check" | "download" | "install" | null;
+};
 export type LinkableProfile = GameProfile & { linked: boolean };
 
 /** Changes to the stash and the market, with what each one needs */
@@ -630,7 +653,26 @@ export type RaidMap = {
   changes: number[] | null;
   /** When it was drawn, to tell a new picture from an old one. Zero for a sketch, which has no picture. */
   savedAt: number;
+  /** From MEASURED on it is what the game has measured, painted by the page. Before it was a picture. */
+  version: number;
+  /** Size of the same area in finer pixels, cut in parts. Done of the total are there. */
+  detailWidth: number;
+  detailHeight: number;
+  done: number;
+  total: number;
+  /** Of the parts with pixels half as large */
+  fineDone?: number;
+  fineTotal?: number;
+  /** Room it takes on the disk of the server */
+  bytes?: number;
+  /**
+   *  A building in the open: floor 0 is the level around it, and its own floors come after, from the lowest. Changes are the
+   *  heights between these. Areas are its parts, as least x and z, greatest x and z, and how many floors there are. The first
+   *  one a place is in counts.
+   */
+  inside?: { changes: number[]; areas: number[][] } | null;
 };
+export const MEASURED = 6;
 /** A signal that shines in the game of everybody in the raid. Left is in seconds. */
 export type RaidFlare = { id: string; name: string; x: number; z: number; floor: number; left: number };
 /** Place is the name of the map in the atlas */
@@ -658,3 +700,6 @@ export type LiveEvent = "profiles" | "stash" | "flea" | "mail" | "trades" | "pla
 /** Of the page, and of the messages sent in game */
 export type Language = "en" | "it";
 export const LANGUAGE_HEADER = "x-tarkompanion-language";
+
+/** Before the heights of the land behind the sign in page. Metres, and places from its middle. */
+export type ReliefHead = { place: string; columns: number; rows: number; metres: number; /** Metres for each step of a height */ step: number; /** Up to three worth looking at */ spots: [x: number, z: number][] };

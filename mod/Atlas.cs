@@ -160,7 +160,7 @@ public class Atlas(ISptLogger<Atlas> logger, LocationTable locations, TemplateTa
             _ => (2, []),
         };
         var (width, height) = turn % 2 == 0 ? (sizeX, sizeZ) : (sizeZ, sizeX);
-        var sketch = new MapInfo(name, (int)(width * scale), (int)(height * scale), minX, minZ, sizeX, sizeZ, turn, changes);
+        var sketch = new MapInfo(name, (int)(width * scale), (int)(height * scale), minX, minZ, sizeX, sizeZ, turn, changes, Inside: name == "interchange" ? Building.Interchange : null);
         return new LevelData(sketch, items, dots.SelectMany(dot => new[] { dot.X, dot.Y, dot.Z }).Select(value => (int)Math.Round(value)).ToList());
     }
 

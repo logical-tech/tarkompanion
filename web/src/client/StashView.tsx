@@ -5,7 +5,7 @@ import { type Carry, CarryBar, Preview, useCarry } from "./carry.tsx";
 import type { FleaSearch } from "./FleaView.tsx";
 import { Bags, Body, Parts, Picker, type Picking, Pouches, slotName } from "./Gear.tsx";
 import { Grid } from "./Grid.tsx";
-import { type Drawing, Glyph } from "./icons.tsx";
+import { kindDrawings, Glyph } from "./icons.tsx";
 import { Belongings, type Children, describeRounds, loadedIn, roomOf, ROUNDS } from "./ItemMarks.tsx";
 import { useIsWide, useLast } from "./motion.ts";
 import { Sell } from "./Sell.tsx";
@@ -210,22 +210,6 @@ const fleaSearches = (tpl: string): { kind: FleaSearch; label: string }[] => [
   // Every offer asks for money
   ...(currencyOf(tpl) ? [] : [{ kind: "needed" as const, label: t("Cerca richiesti", "Required search") }]),
 ];
-
-/** Kinds of items as the game sorts them, from the handbook */
-const kindDrawings: Record<string, Drawing> = {
-  "5b5f78dc86f77409407a7f8e": "weapon",
-  "5b5f71a686f77447ed5636ab": "part",
-  "5b47574386f77428ca22b346": "ammo",
-  "5b47574386f77428ca22b33f": "gear",
-  "5b47574386f77428ca22b344": "meds",
-  "5b47574386f77428ca22b340": "food",
-  "5b47574386f77428ca22b342": "key",
-  "5b47574386f77428ca22b33e": "barter",
-  "5b47574386f77428ca22b341": "info",
-  "5b47574386f77428ca22b345": "special",
-  "5b47574386f77428ca22b343": "map",
-  "5b5f78b786f77447ed5636af": "money",
-};
 
 /** The kind at the top of the tree each category is in */
 function rootsOf(categories: Category[]) {

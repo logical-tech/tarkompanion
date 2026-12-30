@@ -26,8 +26,13 @@ if (isPacked) {
   }
 }
 
+/** Written into the program when it is packed, see scripts/release.ts */
+const version = process.env.TARKOMPANION_VERSION ?? /Version = "([^"]+)"/.exec(readFileSync(join(root, "../Identity.cs"), "utf8"))![1]!;
+
 export const config = {
   root,
+  version,
+  isPacked,
   port: Number(process.env.PORT ?? settings.port),
   host: process.env.HOST ?? (settings.openToLan ? "0.0.0.0" : "127.0.0.1"),
   language: process.env.TARKOMPANION_LANG ?? settings.language,

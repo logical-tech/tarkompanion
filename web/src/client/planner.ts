@@ -18,11 +18,11 @@ export function questStop(map: RaidMap, spot: QuestSpot): PlanStop {
     name: names.join(", ").slice(0, 200),
     text: spot.objectives.flatMap(({ text }) => text ?? []).join(" · ").slice(0, 300),
     ...spot.exact,
-    floor: floorOf(map, spot.exact.y),
+    floor: floorOf(map, spot.exact),
     objectives: spot.objectives.map(({ id }) => id).slice(0, 50),
   };
 }
-export const exitStop = (map: RaidMap, exit: RaidExit): PlanStop => ({ id: exitStopId(exit), kind: "exit", name: exit.name, text: "", x: exit.x, y: exit.y, z: exit.z, floor: floorOf(map, exit.y), objectives: [] });
+export const exitStop = (map: RaidMap, exit: RaidExit): PlanStop => ({ id: exitStopId(exit), kind: "exit", name: exit.name, text: "", x: exit.x, y: exit.y, z: exit.z, floor: floorOf(map, exit), objectives: [] });
 
 /** Turns stretches around while that makes the way shorter. The first and the last can be held still. */
 function untangle<T extends Point>(way: T[], holdFirst: boolean, holdLast: boolean) {

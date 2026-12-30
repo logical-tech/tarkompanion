@@ -348,7 +348,9 @@ public class GameListener(GameLink link, MapStore maps, LoadingStore loadings, R
                         {
                             answer = new
                             {
-                                hasMap = maps.GetMap(position!.Location) is not null,
+                                // Mods before 0.25.0 paint maps by themselves, in a way that is not kept any more
+                                hasMap = true,
+                                map = MapStore.Version,
                                 people = people.GetNames().Keys,
                                 flares = flares.Read(sessionId),
                                 watched = vitals.IsWatched(sessionId),
@@ -391,6 +393,18 @@ public class GameListener(GameLink link, MapStore maps, LoadingStore loadings, R
                         vitals.Leave(sessionId);
                         answer = new { ok = true };
                         break;
+                    case "/webfleagame/mapneed" when IsPost(sessionId, context):
+                        answer = maps.GetNeed(sessionId, context.Request.Query["location"], ReadWhole(context.Request.Query, "version"), ReadWhole(context.Request.Query, "levels"), ReadWhole(context.Request.Query, "floors"));
+                        break;
+                    case "/webfleagame/mappart" when IsPost(sessionId, context):
+                        var query = context.Request.Query;
+                        var part = new PartKey(Math.Max(0, ReadWhole(query, "level")), ReadWhole(query, "floor"), ReadWhole(query, "column"), ReadWhole(query, "row"));
+                        if (await maps.SavePart(query["location"], ReadWhole(query, "version"), part, context.Request.Body, cancellationToken))
+                        {
+                            answer = new { ok = true };
+                        }
+
+                        break;
                     case "/webfleagame/map" when IsPost(sessionId, context):
                         if (await maps.Save(ReadMapInfo(context.Request.Query), context.Request.Body, cancellationToken))
                         {
@@ -420,29 +434,37 @@ public class GameListener(GameLink link, MapStore maps, LoadingStore loadings, R
         return context.Request.Method == "POST" && saveServer.ProfileExists(sessionId);
     }
 
+    private static int ReadWhole(IQueryCollection query, string name)
+    {
+        return int.TryParse(query[name], NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : -1;
+    }
+
     private static MapInfo ReadMapInfo(IQueryCollection query)
     {
         double Read(string name)
         {
-            return double.TryParse(query[name], NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : double.NaN;
+            return Parse(query[name]);
         }
 
-        int ReadWhole(string name)
+        static double Parse(string? text)
         {
-            return int.TryParse(query[name], NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : 0;
+            return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : double.NaN;
         }
 
         return new MapInfo(
             query["location"].ToString(),
-            ReadWhole("width"),
-            ReadWhole("height"),
+            ReadWhole(query, "width"),
+            ReadWhole(query, "height"),
             Read("minX"),
             Read("minZ"),
             Read("sizeX"),
             Read("sizeZ"),
-            ReadWhole("turn"),
-            [.. query["change"].Select(text => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var height) ? height : double.NaN)],
-            ReadWhole("version")
+            ReadWhole(query, "turn"),
+            [.. query["change"].Select(Parse)],
+            ReadWhole(query, "version"),
+            DetailWidth: ReadWhole(query, "detailWidth"),
+            DetailHeight: ReadWhole(query, "detailHeight"),
+            Inside: Building.Create([.. query["inside"].Select(Parse)], [.. query["area"].Select(text => (text ?? "").Split(',').Select(Parse).ToArray())])
         );
     }
 }
